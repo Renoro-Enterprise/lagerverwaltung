@@ -78,6 +78,7 @@ main > .apps { padding-top: 96px; padding-bottom: 96px; border-top: 1px solid va
 .toc { position: sticky; top: 24px; align-self: start; flex-direction: column; align-items: flex-start; gap: 8px; }
 .text { grid-column: 2; max-width: 76ch; overflow-wrap: anywhere; }
 .text h2 { margin: 48px 0 12px; } .text p, .text ol { margin-top: 12px; } .text ol { padding-left: 24px; } .text li { padding: 4px 0; }
+.text h3 { margin-top: 20px; font-size: 16px; line-height: 24px; color: var(--second); } .text ul { padding-left: 24px; }
 .lines { white-space: pre-line; }
 main > .intro { padding-top: 48px; } .intro h1, .intro h2 { margin-bottom: 12px; }
 main > .licences { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 40px 0 96px; }

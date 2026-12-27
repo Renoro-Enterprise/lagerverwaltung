@@ -20,7 +20,9 @@ const tauri = (args, env = {}) => execFileSync(process.execPath, [path.join(ui, 
 const changes = () => {
   const part = fs.readFileSync(path.join(ui, '../CHANGELOG.md'), 'utf8').split(/^## /m).find((p) => p.startsWith(version))
   if (!part) throw new Error(`Im CHANGELOG fehlt ${version}`)
-  return part.split('\n').slice(1).join('\n').trim()
+  if (!/^### (Hinzugefügt|Geändert|Entfernt)/m.test(part)) throw new Error(`Im CHANGELOG fehlen bei ${version} die Abschnitte`)
+  // Die Glocke in den Apps zeigt nur die Punkte, ohne die Überschriften.
+  return part.split('\n').filter((line) => line.startsWith('- ')).join('\n')
 }
 
 // Ändert nur die Mitteilungen in update.json der neuesten Version.

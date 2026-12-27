@@ -1,0 +1,15 @@
+{% extends "website/base.html" %}
+{% block title %}Changelog – Renoro Lagerungssystem{% endblock %}
+{% block description %}Alle Änderungen am Renoro Lagerungssystem, von der ersten Version bis heute.{% endblock %}
+{% block body %}reading{% endblock %}
+{% block main %}
+<nav class="toc" aria-label="Versionen">{% for v in versions %}<a href="#v{{ v.number }}">{{ v.number }}</a>{% endfor %}</nav>
+<div class="text">
+<h1>Changelog</h1>
+{% for v in versions %}<section id="v{{ v.number }}">
+<h2>{{ v.number }}</h2>
+{% for g in v.groups %}<h3>{{ g.title }}</h3>
+<ul>{% for item in g.items %}<li>{{ item }}</li>{% endfor %}</ul>
+{% endfor %}</section>
+{% endfor %}</div>
+{% endblock %}

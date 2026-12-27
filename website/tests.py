@@ -1,6 +1,6 @@
 from django.test import TestCase, override_settings
 
-from .views import PAGES
+from .views import PAGES, changelog
 
 
 class WebsiteTests(TestCase):
@@ -21,6 +21,17 @@ class WebsiteTests(TestCase):
         # Kein Knopf darf in die Sackgasse führen.
         for page in ("/", "/lizenzen/"):
             self.assertNotContains(self.client.get(page), 'href="/registrieren/"')
+
+    @override_settings(WEBSITE=True)
+    def test_changelog_has_every_version(self):
+        versions = changelog()
+        self.assertEqual(versions[-1]["number"], "1.0.0")
+        for version in versions:
+            self.assertTrue(version["groups"], version["number"])
+            for group in version["groups"]:
+                self.assertIn(group["title"], ("Hinzugefügt", "Geändert", "Entfernt"))
+                self.assertTrue(group["items"], version["number"])
+        self.assertContains(self.client.get("/changelog/"), versions[0]["number"])
 
     def test_own_server_shows_only_that_it_runs(self):
         self.assertContains(self.client.get("/"), "Dieser Lagerserver läuft")

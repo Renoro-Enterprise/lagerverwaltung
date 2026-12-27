@@ -1,9 +1,27 @@
+import re
+from functools import cache
+
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
 
 RELEASES = "https://github.com/Renoro-Enterprise/lagerverwaltung/releases/latest/download"
-PAGES = {"", "doku", "lizenzen", "registrieren", "impressum", "datenschutz"}
+PAGES = {"", "doku", "lizenzen", "registrieren", "impressum", "datenschutz", "changelog"}
+
+
+@cache
+def changelog():
+    """CHANGELOG.md als Liste der Versionen, die neueste zuerst. Die Datei ist die einzige Quelle."""
+    versions = []
+    for line in (settings.BASE_DIR / "CHANGELOG.md").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("## "):
+            versions.append({"number": line[3:], "groups": []})
+        elif line.startswith("### ") and versions:
+            versions[-1]["groups"].append({"title": line[4:], "items": []})
+        elif line.startswith("- ") and versions and versions[-1]["groups"]:
+            versions[-1]["groups"][-1]["items"].append(re.sub("`", "", line[2:]))
+    return versions
 
 
 def health(request):
@@ -15,6 +33,8 @@ def page(request, name=""):
         "page": name, "releases": RELEASES, "registration": settings.REGISTRATION_OPEN, "legal": settings.LEGAL,
         "limits": {"warehouses": settings.MAX_WAREHOUSES, "photos": settings.MAX_PHOTOS},
     }
+    if name == "changelog":
+        context["versions"] = changelog()
     if not settings.WEBSITE and name == "":
         return render(request, "website/server.html", context)
     if not settings.WEBSITE or name not in PAGES:

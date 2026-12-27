@@ -16,6 +16,7 @@
   <nav aria-label="Hauptmenü">
     <a href="/doku/"{% if page == 'doku' %} aria-current="page"{% endif %}>Doku</a>
     <a href="/lizenzen/"{% if page == 'lizenzen' %} aria-current="page"{% endif %}>Lizenzen</a>
+    <a href="/changelog/"{% if page == 'changelog' %} aria-current="page"{% endif %}>Changelog</a>
     {% if registration %}<a href="/registrieren/" class="button">Registrieren</a>{% else %}<a href="/#apps" class="button">Apps laden</a>{% endif %}
   </nav>
 </header>
