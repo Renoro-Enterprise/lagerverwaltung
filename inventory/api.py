@@ -16,9 +16,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts import codes
-from accounts.throttle import CodeThrottle
+from accounts.throttle import CodeThrottle, IdentifyThrottle
 
-from . import photos, services
+from . import identify, photos, services
 from .models import (
     Article, Booking, Device, Invite, Location, Membership, Photo, Recipient, Role, Team, TeamMember, Warehouse,
 )
@@ -77,6 +77,11 @@ class ExtraField(serializers.JSONField):
             raise serializers.ValidationError("Das Format stimmt nicht.")
         known = {f["key"] for f in self.context["warehouse"].fields}
         return {key: str(value)[:500] for key, value in data.items() if key in known and value not in ("", None)}
+
+
+class SpecSerializer(serializers.Serializer):
+    label = serializers.CharField(max_length=40)
+    value = serializers.CharField(max_length=120)
 
 
 # Lager und Mitglieder
@@ -390,16 +395,22 @@ class ArticleSerializer(ModelRules):
     places = serializers.SerializerMethodField()
     photo = serializers.IntegerField(source="photo_id", read_only=True, default=None)
     extra = ExtraField(required=False)
+    specs = SpecSerializer(many=True, required=False)
     quantity = Virtual(write_only=True, required=False, min_value=0, max_value=1_000_000)
     location = serializers.PrimaryKeyRelatedField(write_only=True, required=False, allow_null=True, queryset=Location.objects.all())
 
     class Meta:
         model = Article
         fields = [
-            "id", "name", "category", "kind", "min_stock", "note", "extra", "stock", "lent", "places", "photo",
+            "id", "name", "category", "kind", "min_stock", "note", "extra", "specs", "stock", "lent", "places", "photo",
             "quantity", "location",
         ]
         validators = []
+
+    def validate_specs(self, value):
+        if len(value) > 20:
+            raise serializers.ValidationError("Höchstens 20 Angaben.")
+        return [dict(spec) for spec in value]
 
     def get_stock(self, article):
         if article.kind == Article.Kind.DEVICE:
@@ -460,6 +471,7 @@ class ArticleSerializer(ModelRules):
 class DeviceSerializer(ModelRules):
     article_name = serializers.CharField(source="article.name", read_only=True)
     category = serializers.CharField(source="article.category", read_only=True)
+    specs = serializers.JSONField(source="article.specs", read_only=True)
     location_label = serializers.CharField(source="location.path", read_only=True, default="")
     recipient_name = serializers.CharField(source="recipient.name", read_only=True, default="")
     photo = serializers.IntegerField(source="photo_id", read_only=True, default=None)
@@ -470,7 +482,7 @@ class DeviceSerializer(ModelRules):
         fields = [
             "id", "article", "article_name", "category", "inventory_number", "serial_number", "status",
             "location", "location_label", "recipient", "recipient_name", "purchased_on", "warranty_until",
-            "note", "extra", "photo",
+            "note", "extra", "specs", "photo",
         ]
         read_only_fields = ["status", "recipient"]
         validators = []
@@ -592,7 +604,7 @@ class PhotoActions:
 
 class ArticleViewSet(PhotoActions, Editable):
     serializer_class = ArticleSerializer
-    search = ("name", "category", "note")
+    search = ("name", "category", "note", "specs")
     owner = "article"
 
     def get_queryset(self):
@@ -677,6 +689,19 @@ class PhotoView(InWarehouse, APIView):
     def delete(self, request, warehouse, pk):
         self.warehouse.photos.filter(pk=pk).delete()
         return Response(status=204)
+
+
+class IdentifyView(InWarehouse, APIView):
+    """Liest die Modellnummer vom Foto und schlägt sie nach. Gespeichert wird das Foto dabei nicht."""
+
+    throttle_classes = [IdentifyThrottle]
+
+    def post(self, request, warehouse):
+        if not identify.available():
+            return Response({"detail": "Dieser Server liest keine Modellnummern."}, status=404)
+        result = identify.identify(guarded(photos.open_image, request.data.get("photo", "")))
+        known = (c for c in self.warehouse.categories if c.lower() == result["category"].lower())
+        return Response({**result, "category": next(known, result["category"])})
 
 
 class BookingViewSet(InWarehouse, mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):

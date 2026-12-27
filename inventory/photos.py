@@ -17,8 +17,8 @@ def _shrink(image, size, quality):
     return out.getvalue()
 
 
-def read(text):
-    """Macht aus dem Base64-Text der App zwei WebP-Bilder. Metadaten wie der Aufnahmeort fallen dabei weg."""
+def open_image(text):
+    """Das Bild aus dem Base64-Text der App, richtig herum gedreht."""
     bad = ValidationError({"photo": "Dieses Bild lässt sich nicht lesen."})
     try:
         raw = base64.b64decode(str(text).split(",")[-1], validate=True)
@@ -30,9 +30,14 @@ def read(text):
         image = Image.open(io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP"])
         if image.width * image.height > MAX_PIXELS:
             raise ValidationError({"photo": "Das Bild ist zu groß."})
-        image = ImageOps.exif_transpose(image).convert("RGB")
+        return ImageOps.exif_transpose(image).convert("RGB")
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
         raise bad
+
+
+def read(text):
+    """Macht aus dem Base64-Text der App zwei WebP-Bilder. Metadaten wie der Aufnahmeort fallen dabei weg."""
+    image = open_image(text)
     return {"image": _shrink(image, 1600, 80), "thumb": _shrink(image, 480, 72)}
 
 

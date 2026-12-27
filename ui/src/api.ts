@@ -17,15 +17,17 @@ export type Warehouse = {
   categories: string[]; custom_fields: CustomField[]
 }
 export type Extra = Record<string, string>
+export type Spec = { label: string; value: string }
+export type Identified = { found: boolean; name: string; category: string; specs: Spec[]; wait: number; limited: boolean }
 export type Device = {
   id: number; article: number; article_name: string; category: string; inventory_number: string
   serial_number: string; status: Status; location: number | null; location_label: string
   recipient: number | null; recipient_name: string; purchased_on: string | null; warranty_until: string | null
-  note: string; extra: Extra; photo: number | null
+  note: string; extra: Extra; specs?: Spec[]; photo: number | null
 }
 export type Article = {
   id: number; name: string; category: string; kind: 'device' | 'material'; min_stock: number; stock: number
-  note: string; extra: Extra; photo: number | null
+  note: string; extra: Extra; specs?: Spec[]; photo: number | null
   places: { location: number; label: string; quantity: number }[]
   lent: { recipient: number; name: string; quantity: number }[]
 }
@@ -141,11 +143,11 @@ export function loadPhoto(id: number, size: 'thumb' | 'full' = 'thumb') {
   return photo
 }
 
-/** Verkleinert schon in der App, damit auch viele Fotos schnell hochgeladen sind. */
+/** Verkleinert schon in der App. Für kleine Schrift auf Etiketten bleiben 2400 Pixel übrig. */
 export async function shrink(source: Blob | HTMLVideoElement): Promise<string> {
   const image = source instanceof Blob ? await createImageBitmap(source, { imageOrientation: 'from-image' }) : source
   const [w, h] = image instanceof HTMLVideoElement ? [image.videoWidth, image.videoHeight] : [image.width, image.height]
-  const scale = Math.min(1, 1600 / Math.max(w, h))
+  const scale = Math.min(1, 2400 / Math.max(w, h))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale)
   canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)

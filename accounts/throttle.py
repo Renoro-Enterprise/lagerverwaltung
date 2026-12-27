@@ -16,3 +16,12 @@ class RegisterThrottle(ByAddress):
 
 class CodeThrottle(ByAddress):
     scope = "code"
+
+
+class IdentifyThrottle(SimpleRateThrottle):
+    """Texterkennung braucht Rechenzeit, deshalb zählt sie je Konto."""
+
+    scope = "identify"
+
+    def get_cache_key(self, request, view):
+        return f"{self.scope}:{request.user.pk}"

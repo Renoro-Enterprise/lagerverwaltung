@@ -1,6 +1,8 @@
 import base64
 import io
+import shutil
 from datetime import timedelta
+from unittest import mock, skipUnless
 
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -8,11 +10,12 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from accounts.models import AppToken, User
 
-from .models import Article, Booking, Device, Location, Membership, Photo, Recipient, Team, TeamMember, Warehouse
+from . import identify
+from .models import Article, Booking, Device, Location, Membership, Photo, Product, Recipient, Team, TeamMember, Warehouse
 
 
 def photo(size=(2000, 1000)):
@@ -500,3 +503,79 @@ class MigrationTests(TransactionTestCase):
         roles = dict(get("Membership").objects.values_list("user__username", "role"))
         self.assertEqual(roles, {"chef": "admin", "tech": "member"})
         self.assertEqual(get("Warehouse").objects.get().mode, "company")
+
+
+RAM = {
+    "brand": "SAMSUNG", "model": "M378A1K43CB2-CTD", "category": "Electronics > Memory",
+    "title": "Samsung 8GB DDR4 PC4-21300, 2666MHZ, 288 PIN DIMM, 1.2V, CL 19 desktop ram memory module",
+}
+COPY = {"brand": "a-tech", "model": "M378A1K43CB2-CTD-ATC", "title": "8GB DDR4 (Samsung M378A1K43CB2-CTD Equivalent)"}
+LABEL = "SAMSUNG\n8GB 1Rx8 PC4-2666V-UA2-11\nM378A1K43CB2-CTD\nS/N: 03A1B2C3D4"
+
+
+class Identify(Api):
+    def ask(self, text, answer=(), **options):
+        with (
+            mock.patch.object(identify, "available", return_value=True), mock.patch.object(identify, "ocr", return_value=text),
+            mock.patch.object(identify, "fetch", return_value=list(answer), **options) as self.fetch,
+        ):
+            return self.post("identify", photo=photo((300, 200))).json()
+
+    def test_a_model_number_fills_everything(self):
+        self.warehouse.categories = ["Ram"]
+        self.warehouse.save()
+        result = self.ask(LABEL, [COPY, RAM])
+        self.assertEqual((result["found"], result["name"], result["category"]), (True, "Samsung M378A1K43CB2-CTD", "Ram"))
+        specs = {s["label"]: s["value"] for s in result["specs"]}
+        self.assertEqual(specs, {"Speicher": "8 GB", "Typ": "DDR4", "Takt": "2666 MHz", "Latenz": "CL19", "Spannung": "1.2 V"})
+        self.assertEqual(self.fetch.call_args.kwargs["s"], "M378A1K43CB2-CTD")
+        self.ask(LABEL)
+        self.fetch.assert_not_called()  # beim zweiten Mal kennt der Server die Nummer
+        saved = self.post("articles", name=result["name"], kind="device", category="Ram", specs=result["specs"])
+        self.assertEqual(saved.json()["specs"], result["specs"])
+        self.assertEqual(self.get("articles", q="2666").json()["count"], 1)
+
+    def test_unknown_numbers_are_not_confirmed(self):
+        result = self.ask(LABEL, [COPY])
+        self.assertEqual((result["found"], result["name"], result["category"]), (False, "Samsung M378A1K43CB2-CTD", "RAM"))
+        self.assertIsNone(identify.look_up("M378A1K43CB2-CTD"))
+        self.assertEqual(self.ask("Hallo Welt")["name"], "")
+        self.fetch.assert_not_called()
+
+    def test_a_busy_database_says_when_to_come_back(self):
+        result = self.ask(LABEL, side_effect=identify.Busy(16))
+        self.assertEqual((result["found"], result["wait"], result["limited"]), (False, 16, True))
+        self.assertFalse(Product.objects.exists())
+
+    @override_settings(PRODUCT_LOOKUP=False)
+    def test_the_lookup_can_be_switched_off(self):
+        self.assertFalse(self.ask(LABEL, [RAM])["found"])
+        self.fetch.assert_not_called()
+
+    def test_private_numbers_never_count_as_a_model(self):
+        for text in (LABEL.replace("M378A1K43CB2-CTD", ""), "S/N\nWCC6Y1234567", "MAC: 00-1A-2B-3C-4D-5E", "WLAN KEY\nAB12CD34EF56", "WLAN\nNetz\nKennwort\nGast\nAB12CD34EF56", "E123456 94V-0 R33037"):
+            self.assertEqual(identify.codes(text), [], text)
+        self.assertEqual(identify.codes("Model: PRIME B450M-A"), ["PRIME B450M-A"])
+        self.assertEqual(identify.codes("Model: DIR-825\nWPA2 KEY\nAB12CD34EF56"), ["DIR-825"])
+        self.assertEqual(identify.codes("MODEL WD10EZEX S/N WCC6Y1234567"), ["WD10EZEX"])
+
+    def test_servers_without_text_recognition_and_strangers(self):
+        with mock.patch.object(identify, "available", return_value=False):
+            self.assertEqual(self.post("identify", photo=photo()).status_code, 404)
+        with mock.patch.object(identify, "available", return_value=True):
+            self.rejected(self.post("identify", photo="kaputt"), "photo")
+            self.warehouse.memberships.update(role="viewer")
+            self.assertEqual(self.post("identify", photo=photo()).status_code, 403)
+            _, other = self.someone("fremd")
+            self.assertEqual(self.call("post", "identify", {"photo": photo()}, other).status_code, 404)
+
+    def test_specs_are_checked(self):
+        self.rejected(self.post("articles", name="A", specs=[{"label": "x" * 41, "value": "1"}]), "specs")
+        self.rejected(self.post("articles", name="A", specs=[{"label": "a", "value": "1"}] * 21), "specs")
+
+    @skipUnless(shutil.which("tesseract"), "Texterkennung ist hier nicht installiert")
+    def test_real_labels_are_read(self):
+        image = Image.new("RGB", (1600, 900), "white")
+        ImageDraw.Draw(image).multiline_text((120, 150), LABEL, fill="black", font=ImageFont.load_default(72), spacing=40)
+        for angle in (0, 90):
+            self.assertEqual(identify.codes(identify.ocr(image.rotate(angle, expand=True)))[:1], ["M378A1K43CB2-CTD"], angle)

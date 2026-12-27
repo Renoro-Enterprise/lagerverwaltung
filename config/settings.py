@@ -16,6 +16,8 @@ REGISTRATION_OPEN = os.environ.get("REGISTRATION_OPEN") == "1"
 WEBSITE = os.environ.get("WEBSITE") == "1"
 MAX_WAREHOUSES = int(os.environ.get("MAX_WAREHOUSES") or 10)
 MAX_PHOTOS = int(os.environ.get("MAX_PHOTOS") or 1000)
+# Modellnummern vom Foto in der Produktdatenbank von UPCitemdb nachschlagen, 0 schaltet das ab
+PRODUCT_LOOKUP = os.environ.get("PRODUCT_LOOKUP") != "0"
 # Für Impressum und Datenschutz der Website
 LEGAL = {key: os.environ.get(f"LEGAL_{key.upper()}", "") for key in ("name", "address", "email")}
 DATA_UPLOAD_MAX_MEMORY_SIZE = 9 * 1024 * 1024  # ein Foto als Base64
@@ -115,7 +117,7 @@ REST_FRAMEWORK = {
         "accounts.auth.AppTokenAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["accounts.auth.SignedIn"],
-    "DEFAULT_THROTTLE_RATES": {"register": "10/hour", "code": "30/hour"},
+    "DEFAULT_THROTTLE_RATES": {"register": "10/hour", "code": "30/hour", "identify": "300/hour"},
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "TEST_REQUEST_DEFAULT_FORMAT": "json",

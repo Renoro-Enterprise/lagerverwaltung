@@ -6,7 +6,7 @@ Lagersystem für Firma und Zuhause, mit Apps für Windows und Android. Der Quell
 
 **Firma:** Standorte, Räume, Regale und Fächer in beliebiger Tiefe. Geräte mit Inventarnummer, Etiketten mit QR-Code, Ausgabe an Empfänger, lückenlose Buchungen, Mindestbestand und Garantie.
 
-**Zuhause:** Dinge fotografieren, benennen, fertig. Orte und Verleihen sind möglich, aber kein Muss.
+**Zuhause:** Dinge fotografieren, fertig. Orte und Verleihen sind möglich, aber kein Muss.
 
 Beides geht mit einem Konto, in beliebig vielen Lagern und mit mehreren Personen.
 
@@ -24,7 +24,7 @@ flowchart LR
   A -->|alle 10 Sekunden| U[Update-Server: GitHub Releases]
 ```
 
-**Lagerserver:** Django mit PostgreSQL. Hier liegen Konten, Lager, Fotos und Buchungen. Jeder kann einen eigenen betreiben, die Server wissen nichts voneinander. Im Browser lässt sich das Lager nicht bedienen, nur über die Apps.
+**Lagerserver:** Django mit PostgreSQL. Hier liegen Konten, Lager, Fotos und Buchungen. Jeder kann einen eigenen betreiben, die Server wissen nichts voneinander. Modellnummern liest er mit Tesseract vom Foto und schlägt sie bei [UPCitemdb](https://www.upcitemdb.com) nach. Nach draußen geht nur die Nummer, mit `PRODUCT_LOOKUP=0` auch die nicht. Ohne Konto erlaubt UPCitemdb 20 Suchen am Tag, bekannte Nummern merkt sich der Server. Im Browser lässt sich das Lager nicht bedienen, nur über die Apps.
 
 **Update-Server:** Die neueste [Version auf GitHub](https://github.com/Renoro-Enterprise/lagerverwaltung/releases). Alle Apps lesen dort beim Start und danach alle 10 Sekunden `update.json`, egal mit welchem Lagerserver sie verbunden sind. Dabei gehen keine Lagerdaten mit. Windows installiert nur Pakete mit gültiger Signatur, Android nur APKs mit demselben Schlüssel.
 

@@ -36,6 +36,7 @@ urlpatterns = [
     path("api/w/<int:warehouse>/places/", inventory.PlaceTree.as_view()),
     path("api/w/<int:warehouse>/lookup/", inventory.DeviceByNumber.as_view()),
     path("api/w/<int:warehouse>/photos/<int:pk>/", inventory.PhotoView.as_view()),
+    path("api/w/<int:warehouse>/identify/", inventory.IdentifyView.as_view()),
     path("api/w/<int:warehouse>/leave/", inventory.LeaveView.as_view()),
     path("api/w/<int:warehouse>/", include(inside.urls)),
     path("api/", include(router.urls)),

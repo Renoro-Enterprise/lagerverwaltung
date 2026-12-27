@@ -5,7 +5,7 @@ import { api, Article, changed, Page, query, useApi } from '../api'
 import { LendDialog } from '../booking'
 import { Gallery } from '../Gallery'
 import { setPrefs, usePrefs, useWarehouse } from '../prefs'
-import { Choice, Dialog, ExtraFields, Field, Form, Head, Icon, Note, Photo, PlacePick, SearchBox, Tape, toast } from '../ui'
+import { Choice, Dialog, ExtraFields, Field, filled, Form, Head, Icon, Note, Photo, PlacePick, SearchBox, SpecFields, SpecList, Tape, toast } from '../ui'
 import { BookingList } from './History'
 
 /** Zuhause: ein Eintrag ist ein Ding mit Foto, Anzahl und vielleicht einem Ort. */
@@ -16,13 +16,14 @@ export function ItemForm({ item, onClose }: { item?: Article; onClose(): void })
   const [place, setPlace] = useState<Choice | null>(at ? { id: at.location, label: at.label } : null)
   const [data, setData] = useState({ name: item?.name ?? '', category: item?.category ?? '', note: item?.note ?? '', quantity: String(item?.stock ?? 1) })
   const [extra, setExtra] = useState(item?.extra ?? {})
+  const [specs, setSpecs] = useState(item?.specs ?? [])
   const { data: categories } = useApi<string[]>('~/articles/categories/')
   const set = (key: keyof typeof data) => (e: { target: { value: string } }) => setData({ ...data, [key]: e.target.value })
   return (
     <Dialog title={item ? 'Bearbeiten' : 'Neuer Eintrag'} onClose={onClose}>
       <Form action="Speichern" onSubmit={async () => {
         const saved = await api(item ? 'PATCH' : 'POST', item ? `~/articles/${item.id}/` : '~/articles/', {
-          ...data, extra, quantity: Number(data.quantity) || 0, ...(place && { location: place.id }),
+          ...data, extra, specs: filled(specs), quantity: Number(data.quantity) || 0, ...(place && { location: place.id }),
         })
         toast(`Gespeichert: ${saved.name}`); changed(); onClose()
         if (!item) go(`/artikel/${saved.id}`)
@@ -36,6 +37,7 @@ export function ItemForm({ item, onClose }: { item?: Article; onClose(): void })
             {warehouse.use_places && <PlacePick label="Wo liegt es?" value={place} onChange={setPlace} error={errors.location} />}
             <Field label="Kategorie" error={errors.category}><input list="categories" value={data.category} maxLength={60} onChange={set('category')} /></Field>
             <datalist id="categories">{categories?.map((c) => <option key={c} value={c} />)}</datalist>
+            <SpecFields value={specs} onChange={setSpecs} />
             <ExtraFields fields={warehouse.custom_fields} value={extra} onChange={setExtra} />
             <Field label="Notiz" error={errors.note}><textarea rows={3} maxLength={2000} value={data.note} onChange={set('note')} /></Field>
           </>
@@ -102,7 +104,7 @@ export function Items({ lent }: { lent?: boolean }) {
       {data && !data.count && (nothing && !lent ? (
         <div className="empty">
           <h2>Noch ist hier nichts eingetragen</h2>
-          <p>Geh mit dem Handy durch den Raum und fotografiere ein Ding nach dem anderen. Die Namen tippst du am Ende.</p>
+          <p>Geh mit dem Handy durch den Raum und fotografiere ein Ding nach dem anderen. Steht eine Modellnummer drauf, füllt sich der Rest von selbst.</p>
           {warehouse.canEdit && <Link href="/aufnehmen" className="button primary"><Icon of={Camera} />Fotografieren</Link>}
         </div>
       ) : <Note>{nothing ? 'Gerade ist nichts verliehen' : 'Nichts gefunden'}</Note>)}
@@ -142,6 +144,7 @@ export function ItemPage({ item }: { item: Article }) {
           <li key={l.recipient}><span>{l.quantity > 1 && `${l.quantity} × `}{l.name}</span>{warehouse.canEdit && <button onClick={() => setDialog(l)}>Ist wieder da</button>}</li>
         ))}</ul>
       </section>}
+      <SpecList specs={item.specs} />
       {item.note && <section><h2>Notiz</h2><p className="prose">{item.note}</p></section>}
       {facts.length > 0 && <section className="narrow"><dl>{facts.map(([label, value]) => [<dt key={label}>{label}</dt>, <dd key={`${label}-`}>{value}</dd>])}</dl></section>}
       {warehouse.use_history && <section><h2>Verlauf</h2><BookingList params={{ article: item.id }} /></section>}

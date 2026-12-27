@@ -6,7 +6,7 @@ import { DeviceBooking } from '../booking'
 import { Gallery } from '../Gallery'
 import { isAndroid } from '../platform'
 import { useWarehouse } from '../prefs'
-import { Choice, Dialog, ExtraFields, Field, Form, Head, Icon, Note, Pick, PlacePick, SearchBox, State, Tabs, Tape, toast } from '../ui'
+import { Choice, Dialog, ExtraFields, Field, Form, Head, Icon, Note, Pick, PlacePick, SearchBox, SpecList, State, Tabs, Tape, toast } from '../ui'
 import { BookingList } from './History'
 
 export function DeviceForm({ device, onClose }: { device?: Device; onClose(): void }) {
@@ -146,6 +146,7 @@ export function DevicePage({ id }: { id: string }) {
           {status !== 'issued' && <button onClick={() => setDialog('correction')}><Icon of={SlidersHorizontal} />Status ändern</button>}
         </div>}
       </div>
+      <SpecList specs={device.specs} />
       <div className="split">
         {warehouse.use_history && <section><h2>Verlauf</h2><BookingList params={{ device: device.id }} /></section>}
         <section>

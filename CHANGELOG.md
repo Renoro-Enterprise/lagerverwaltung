@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2.3.0
+
+- Fotos füllen sich selbst aus: Der Server liest die Modellnummer, schlägt sie nach und trägt Name, Kategorie und technische Daten ein
+- Technische Daten wie Speicher, Takt oder Sockel stehen am Eintrag, lassen sich ändern und durchsuchen
+- Dasselbe Material noch einmal fotografiert erhöht die Menge
+- Server: Diese Version ändert die Datenbank, bitte vorher sichern
+
 ## 2.2.0
 
 - Glocke oben rechts mit allen Benachrichtigungen

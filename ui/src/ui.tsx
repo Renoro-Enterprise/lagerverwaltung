@@ -1,7 +1,7 @@
-import { LucideIcon, Search, X } from 'lucide-react'
+import { LucideIcon, Plus, Search, X } from 'lucide-react'
 import { FormEvent, ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'wouter'
-import { ApiError, Errors, loadPhoto, makePlace, Page, query, Status, STATUS, useApi } from './api'
+import { ApiError, Errors, loadPhoto, makePlace, Page, query, Spec, Status, STATUS, useApi } from './api'
 
 export const Icon = ({ of: Of }: { of: LucideIcon }) => <Of size={18} strokeWidth={1.5} aria-hidden />
 
@@ -219,6 +219,30 @@ export function ExtraFields({ fields, value, onChange }: { fields: { key: string
       <input type={f.type} value={value[f.key] ?? ''} maxLength={500} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })} />
     </Field>
   ))
+}
+
+/** Technische Daten wie Speicher und Takt. Leere Zeilen fallen beim Speichern weg. */
+export function SpecFields({ value, onChange }: { value: Spec[]; onChange(v: Spec[]): void }) {
+  const set = (at: number, part: Partial<Spec>) => onChange(value.map((s, i) => (i === at ? { ...s, ...part } : s)))
+  return (
+    <fieldset className="specs">
+      <legend>Technische Daten</legend>
+      {value.map((s, i) => (
+        <div key={i}>
+          <input aria-label="Bezeichnung" placeholder="Bezeichnung" value={s.label} maxLength={40} onChange={(e) => set(i, { label: e.target.value })} />
+          <input aria-label={s.label || 'Wert'} placeholder="Wert" value={s.value} maxLength={120} onChange={(e) => set(i, { value: e.target.value })} />
+          <button type="button" className="icon" aria-label="Angabe entfernen" onClick={() => onChange(value.filter((_, x) => x !== i))}><Icon of={X} /></button>
+        </div>
+      ))}
+      {value.length < 20 && <button type="button" onClick={() => onChange([...value, { label: '', value: '' }])}><Icon of={Plus} />Angabe hinzufügen</button>}
+    </fieldset>
+  )
+}
+export const filled = (specs: Spec[]) => specs.filter((s) => s.label.trim() && s.value.trim())
+
+export function SpecList({ specs }: { specs?: Spec[] }) {
+  if (!specs?.length) return null
+  return <section className="narrow data"><h2>Technische Daten</h2><dl>{specs.map((s, i) => [<dt key={i}>{s.label}</dt>, <dd key={`${i}-`}>{s.value}</dd>])}</dl></section>
 }
 
 let show: (text: string) => void = () => {}

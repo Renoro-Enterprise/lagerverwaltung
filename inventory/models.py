@@ -191,6 +191,8 @@ class Article(models.Model):
     min_stock = models.PositiveIntegerField("Mindestbestand", default=0)
     note = models.TextField("Notiz", max_length=2000, blank=True)
     extra = models.JSONField("Eigene Felder", default=dict, blank=True)
+    # Technische Daten in ihrer Reihenfolge, zum Beispiel {"label": "Speicher", "value": "16 GB"}
+    specs = models.JSONField("Technische Daten", default=list, blank=True)
 
     class Meta:
         ordering = ["name"]
@@ -293,6 +295,16 @@ class Photo(models.Model):
 
     class Meta:
         ordering = ["pk"]
+
+
+class Product(models.Model):
+    """Was die Produktdatenbank zu einer Modellnummer oder einem Barcode weiß. text ist leer, wenn sie nichts kennt."""
+
+    code = models.CharField(max_length=80, unique=True)
+    brand = models.CharField(max_length=60, blank=True)
+    model = models.CharField(max_length=80, blank=True)
+    text = models.TextField(blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
 
 
 class Booking(models.Model):

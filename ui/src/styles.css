@@ -359,6 +359,11 @@ dialog::backdrop { background: #0b0c0d99; }
 .drafts img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; }
 .drafts .field { flex: 1; margin: 0; } .drafts .field + .field { flex: 0 0 88px; }
 .drafts .icon { margin-top: 28px; }
+.drafts .field .field { margin: 0; }
+.read { margin: 4px 0 0; color: var(--second); font-size: 14px; line-height: 20px; } .read.bad { color: var(--text); }
+.data { margin-top: 32px; }
+.specs { margin: 0 0 16px; padding: 0; border: 0; } .specs legend { margin-bottom: 4px; font-weight: 500; padding: 0; }
+.specs > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 8px; margin-bottom: 8px; }
 .scan .tools input { flex: 1; width: auto; }
 .labels { display: flex; flex-wrap: wrap; gap: 12px; }
 .label { display: flex; align-items: center; gap: 3mm; width: 62mm; height: 29mm; padding: 3mm; overflow: hidden; color: #000; background: #fff; }
@@ -423,7 +428,9 @@ dialog::backdrop { background: #0b0c0d99; }
   .passport { padding: 16px; margin-bottom: 32px; }
   .passport > .actions { margin-left: 0; width: 100%; }
   .passport > .actions > * { flex: 1 1 auto; }
-  .drafts img { width: 72px; } .drafts .field + .field { flex-basis: 72px; }
+  .drafts li { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; }
+  .drafts img { width: 72px; margin-top: 24px; } .drafts .field + .field { grid-area: 2 / 1; } .drafts .field + .field > span { font-size: 14px; }
+  .drafts li > .icon { grid-area: 1 / 3; }
   .capture { gap: 8px; } .finder { margin: 0 -16px 16px; border-radius: 0; }
   .add-line { flex-wrap: wrap; } .add-line input { flex-basis: 100%; }
   dialog, dialog.wide { width: 100vw; max-width: 100vw; margin: auto 0 0; }

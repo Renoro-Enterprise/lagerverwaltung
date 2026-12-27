@@ -5,7 +5,7 @@ import { api, Article, changed, Kind, KIND, Page, query, useApi } from '../api'
 import { MaterialBooking } from '../booking'
 import { Gallery } from '../Gallery'
 import { useWarehouse } from '../prefs'
-import { Choice, Dialog, ExtraFields, Field, Form, Head, Icon, Note, PlacePick, SearchBox, Tabs, toast } from '../ui'
+import { Choice, Dialog, ExtraFields, Field, filled, Form, Head, Icon, Note, PlacePick, SearchBox, SpecFields, SpecList, Tabs, toast } from '../ui'
 import { DeviceTable } from './Devices'
 import { BookingList } from './History'
 import { ItemPage } from './Items'
@@ -16,6 +16,7 @@ function ArticleForm({ article, onClose }: { article?: Article; onClose(): void 
   const [, go] = useLocation()
   const warehouse = useWarehouse()
   const [extra, setExtra] = useState(article?.extra ?? {})
+  const [specs, setSpecs] = useState(article?.specs ?? [])
   const [quantity, setQuantity] = useState('0')
   const [place, setPlace] = useState<Choice | null>(null)
   const { data: categories } = useApi<string[]>('~/articles/categories/')
@@ -27,7 +28,7 @@ function ArticleForm({ article, onClose }: { article?: Article; onClose(): void 
     <Dialog title={article ? 'Artikel bearbeiten' : 'Artikel anlegen'} onClose={onClose}>
       <Form action="Speichern" onSubmit={async () => {
         const saved = await api(article ? 'PATCH' : 'POST', article ? `~/articles/${article.id}/` : '~/articles/', {
-          ...data, extra, min_stock: Number(data.min_stock) || 0,
+          ...data, extra, specs: filled(specs), min_stock: Number(data.min_stock) || 0,
           ...(!article && data.kind === 'material' && { quantity: Number(quantity) || 0, ...(place && { location: place.id }) }),
         })
         toast(`Gespeichert: ${saved.name}`); changed(); onClose()
@@ -47,6 +48,7 @@ function ArticleForm({ article, onClose }: { article?: Article; onClose(): void 
               {Number(quantity) > 0 && <PlacePick label="Ort" value={place} onChange={setPlace} error={errors.location} />}
             </>}
             <Field label="Mindestbestand" error={errors.min_stock}><input type="number" inputMode="numeric" min="0" value={data.min_stock} onChange={(e) => setData({ ...data, min_stock: e.target.value })} /></Field>
+            <SpecFields value={specs} onChange={setSpecs} />
             <ExtraFields fields={warehouse.custom_fields} value={extra} onChange={setExtra} />
             <Field label="Notiz" error={errors.note}><textarea rows={2} maxLength={2000} value={data.note} onChange={(e) => setData({ ...data, note: e.target.value })} /></Field>
           </>
@@ -126,6 +128,7 @@ export function ArticlePage({ id }: { id: string }) {
           </section>
         </div>
       ) : <DeviceTable params={{ article: article.id }} />}
+      <SpecList specs={article.specs} />
       {(article.note || warehouse.custom_fields.some((f) => article.extra[f.key])) && <section className="narrow"><h2>Angaben</h2><dl>
         {warehouse.custom_fields.filter((f) => article.extra[f.key]).map((f) => [<dt key={f.key}>{f.label}</dt>, <dd key={`${f.key}-`}>{article.extra[f.key]}</dd>])}
         {article.note && <><dt>Notiz</dt><dd className="prose">{article.note}</dd></>}
