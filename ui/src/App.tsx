@@ -157,7 +157,7 @@ function Shell({ user, all, warehouse, onLogout }: { user: User; all: Warehouse[
   )
 }
 
-function Home({ user, onLogout }: { user: User; onLogout(): void }) {
+function Home({ user, onLogout, onLogin }: { user: User; onLogout(): void; onLogin(): void }) {
   const { data: all, error, reload } = useApi<Warehouse[]>('/warehouses/')
   const prefs = usePrefs()
   const [path, go] = useLocation()
@@ -170,13 +170,13 @@ function Home({ user, onLogout }: { user: User; onLogout(): void }) {
     started.current = true
     if (path === '/' && prefs.start !== '/' && navigation(warehouse).some(([href]) => href === prefs.start)) go(prefs.start, { replace: true })
   }, [warehouse])
-  if (!all) return error ? <Problem text={error} retry={reload} /> : null
+  if (!all) return error ? <Problem text={error} retry={reload} login={onLogin} /> : null
   if (!warehouse) return <Welcome user={user} onLogout={onLogout} />
   return <WarehouseContext.Provider value={warehouse}><Shell key={warehouse.id} user={user} all={all} warehouse={warehouse} onLogout={onLogout} /></WarehouseContext.Provider>
 }
 
-const Problem = ({ text, retry, login }: { text: string; retry(): void; login?(): void }) => (
-  <div className="offline"><h1>Keine Verbindung</h1><p>{text}</p><div className="actions"><button className="primary" onClick={retry}>Erneut versuchen</button>{login && <button onClick={login}>Zur Anmeldung</button>}</div></div>
+const Problem = ({ text, retry, login }: { text: string; retry(): void; login(): void }) => (
+  <div className="offline"><h1>Dein Lager lässt sich nicht öffnen</h1><p>{text}</p><div className="actions"><button className="primary" onClick={retry}>Erneut versuchen</button><button onClick={login}>Zur Anmeldung</button></div></div>
 )
 
 export function App() {
@@ -208,5 +208,5 @@ export function App() {
 
   if (error) return <><UpdateNotice /><Problem text={error} retry={start} login={() => { setError(''); setUser(null) }} /></>
   if (user === undefined) return null
-  return <>{user ? <Home user={user} onLogout={logout} /> : <Login onDone={setUser} />}<UpdateNotice /><Toasts /></>
+  return <>{user ? <Home user={user} onLogout={logout} onLogin={() => setUser(null)} /> : <Login onDone={setUser} />}<UpdateNotice /><Toasts /></>
 }

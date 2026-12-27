@@ -88,7 +88,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   if (status === 400 && data && typeof data === 'object')
     for (const [key, value] of Object.entries(data)) fields[key] = [value].flat(2).join(' ')
   const message = (status !== 404 || path.startsWith('~/lookup')) && data?.detail || fields.__all__ || fields[0]
-    || (status === 404 ? 'Diesen Eintrag gibt es nicht.' : status === 400 ? 'Bitte die markierten Felder prüfen.' : `Der Server meldet einen Fehler (${status}).`)
+    || (status === 404 && path === '/warehouses/' ? 'Der Server läuft noch mit einer älteren Version. Sobald er aktualisiert ist, geht es hier weiter.'
+      : status === 404 ? 'Diesen Eintrag gibt es nicht.' : status === 400 ? 'Bitte die markierten Felder prüfen.' : `Der Server meldet einen Fehler (${status}).`)
   throw new ApiError(status, message, fields, data)
 }
 
