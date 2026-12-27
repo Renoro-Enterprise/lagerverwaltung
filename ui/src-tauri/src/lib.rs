@@ -37,7 +37,7 @@ pub fn run() {
 
     builder
         .invoke_handler(tauri::generate_handler![
-            api::request, api::get_server, api::set_server, update::check_update, update::install_update, quit, fullscreen
+            api::request, api::get_server, api::set_server, update::check_update, update::install_update, update::attention, quit, fullscreen
         ])
         .setup(|app| {
             app.manage(settings::Settings::load(app.path().app_config_dir()?));

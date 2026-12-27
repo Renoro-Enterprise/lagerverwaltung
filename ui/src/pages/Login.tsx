@@ -101,13 +101,26 @@ function Register({ server, setServerText, onDone, back }: Props) {
   const [code, setCode] = useState('')
   // Vor dem Ausfüllen sagen, wenn der eingestellte Server keine neuen Konten annimmt.
   const [closed, setClosed] = useState(false)
-  useEffect(() => { api('GET', '/info/').then((i) => setClosed(!i.registration), () => {}) }, [])
+  const [still, setStill] = useState(false)
+  const look = () => api('GET', '/info/').then((i) => { setClosed(!i.registration); return !i.registration })
+  useEffect(() => { look().catch(() => {}) }, [])
   const signIn = async () => onDone((await api('POST', '/auth/login/', { username, password, name: deviceName })).user)
   if (code) return <><h1>Dein Wiederherstellungscode</h1><RecoveryNote code={code} onDone={signIn} /></>
+  if (closed) return (
+    <>
+      <h1>Hier ist die Registrierung zu</h1>
+      <p>Auf diesem Server legt nur der Betreiber Konten an. Bitte ihn um Benutzername und Passwort und melde dich damit an.</p>
+      <div className="actions"><button className="primary" onClick={back}>Zur Anmeldung</button></div>
+      <div className="other-server">
+      <Form action="Diesen Server nehmen" onSubmit={async () => { setStill(false); await applyServer(server); setStill(await look()) }}>
+        {(errors) => <><ServerField {...{ server, setServerText }} error={errors.server} />{still && <Note bad>Auch dieser Server nimmt keine neuen Konten an.</Note>}</>}
+      </Form>
+      </div>
+    </>
+  )
   return (
     <>
       <h1>Kostenloses Konto</h1>
-      {closed && <p>Dieser Server nimmt gerade keine neuen Konten an. Hast du einen anderen, trag ihn unter „Eigener Server“ ein.</p>}
       <Form action="Konto anlegen" onSubmit={async () => {
         await applyServer(server)
         const reply = await api('POST', '/auth/register/', { username, password, private: isPrivate })

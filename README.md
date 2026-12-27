@@ -21,12 +21,12 @@ Die Apps sind auf `lager.renoro.de` eingestellt. Für einen anderen Server träg
 flowchart LR
   A[Windows- und Android-App] -->|Daten| S[Lagerserver, auch dein eigener]
   S --> D[(PostgreSQL)]
-  A -->|bei jedem Start| U[Update-Server: GitHub Releases]
+  A -->|alle 10 Sekunden| U[Update-Server: GitHub Releases]
 ```
 
 **Lagerserver:** Django mit PostgreSQL. Hier liegen Konten, Lager, Fotos und Buchungen. Jeder kann einen eigenen betreiben, die Server wissen nichts voneinander. Im Browser lässt sich das Lager nicht bedienen, nur über die Apps.
 
-**Update-Server:** Die neueste [Version auf GitHub](https://github.com/Renoro-Enterprise/lagerverwaltung/releases). Alle Apps lesen dort beim Start `update.json`, egal mit welchem Lagerserver sie verbunden sind. Dabei gehen keine Lagerdaten mit. Windows installiert nur Pakete mit gültiger Signatur, Android nur APKs mit demselben Schlüssel.
+**Update-Server:** Die neueste [Version auf GitHub](https://github.com/Renoro-Enterprise/lagerverwaltung/releases). Alle Apps lesen dort beim Start und danach alle 10 Sekunden `update.json`, egal mit welchem Lagerserver sie verbunden sind. Dabei gehen keine Lagerdaten mit. Windows installiert nur Pakete mit gültiger Signatur, Android nur APKs mit demselben Schlüssel.
 
 **Apps:** Die Oberfläche ist in React geschrieben und unter Windows und Android dieselbe. Rust (Tauri 2) erledigt Netzwerk, Anmeldung und Updates. Das Anmeldetoken bleibt im Rust-Teil, Windows verschlüsselt es zusätzlich.
 
@@ -78,6 +78,8 @@ Nur für Betreuer dieses Repositorys. Für Android braucht es SDK, NDK und JDK 2
 
 1. `version` in `ui/package.json` und `ui/src-tauri/Cargo.toml` erhöhen, `CHANGELOG.md` ergänzen, committen und pushen
 2. In `ui`: `npm run build`, dann `npm run release`
+
+**Mitteilung ohne Update:** `node build/release.cjs notice "Titel" "Text"` zeigt sie in allen geöffneten Apps innerhalb von etwa 10 Sekunden, im Hintergrund nach 30, an der Glocke. `node build/release.cjs withdraw` nimmt die letzte zurück.
 
 Die Schlüssel liegen in `ui/signing` und gehören nie ins Repository. Ohne sie nehmen installierte Apps keine Updates mehr an.
 

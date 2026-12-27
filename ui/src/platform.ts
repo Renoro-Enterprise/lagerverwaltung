@@ -20,7 +20,10 @@ export function checkServer(text: string) {
 }
 
 export const setServer = async (url: string) => { if (isApp) await invoke<void>('set_server', { url }) }
-export const checkUpdate = () => invoke<string | null>('check_update')
+export type News = { version: string | null; changes: string; notices: { id: string; title: string; text: string; date: string }[] }
+export const checkNews = (): Promise<News> => (isApp ? invoke<News>('check_update')
+  : import.meta.env.DEV ? fetch('/news.json').then((r) => r.json()) : Promise.reject(new Error('Nur in der App')))
+export const attention = async () => { if (isApp) await invoke<void>('attention') }
 export const installUpdate = () => invoke<void>('install_update')
 export const toggleFullscreen = () => invoke<void>('fullscreen')
 export const quit = () => invoke<void>('quit')

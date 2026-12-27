@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2.2.0
+
+- Glocke oben rechts mit allen Benachrichtigungen
+- Neue Versionen erscheinen nach etwa 10 Sekunden, auch wenn die App schon offen ist
+- Die Meldung zeigt, was sich geändert hat, und das Symbol in der Taskleiste blinkt
+- Die Glocke zeigt die eigene Version, die letzte Prüfung und Fehler bei der Suche
+- Android sucht auch dann nach Updates, wenn die App nur wieder nach vorn kommt
+- Ist die Registrierung auf einem Server zu, sagt die App das, statt ein Formular zu zeigen
+
 ## 2.1.0
 
 - Teams: Leute einmal einladen und mehrere Lager gemeinsam nutzen, mit eigenen Rechten für jede Person

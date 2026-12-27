@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter'
 import { api, openWarehouse, User, useApi, Warehouse } from './api'
 import { isAndroid, isApp, quit, toggleFullscreen } from './platform'
+import { NewsBell, NewsCard } from './News'
 import { applyPrefs, setPrefs, usePrefs, WarehouseContext } from './prefs'
 import { ArticlePage, Articles } from './pages/Articles'
 import { Capture } from './pages/Capture'
@@ -19,7 +20,6 @@ import { Settings } from './pages/Settings'
 import { TeamPage, Teams } from './pages/Teams'
 import { NewWarehouse, Welcome } from './pages/Welcome'
 import { Icon, Note, toast, Toasts } from './ui'
-import { UpdateNotice } from './Update'
 
 type Entry = [string, string, LucideIcon]
 
@@ -130,6 +130,7 @@ function Shell({ user, all, warehouse, onLogout }: { user: User; all: Warehouse[
         <nav className="last" aria-label="Verwaltung"><NavLinks items={[...(edit && !home ? [['/aufnehmen', 'Fotografieren', Camera] as Entry] : []), SETTINGS]} /></nav>
       </aside>
       <main className="page">
+        <NewsBell />
         <div className="mobile-switcher"><Switcher all={all} current={warehouse} /></div>
         <Switch>
           <Route path="/">{home ? <Items /> : <Overview />}</Route>
@@ -213,7 +214,7 @@ export function App() {
   }, [])
   const logout = async () => { await api('POST', '/auth/logout/').catch(() => {}); setUser(null) }
 
-  if (error) return <><UpdateNotice /><Problem text={error} retry={start} login={() => { setError(''); setUser(null) }} /></>
+  if (error) return <><NewsCard /><Problem text={error} retry={start} login={() => { setError(''); setUser(null) }} /></>
   if (user === undefined) return null
-  return <>{user ? <Home user={user} onLogout={logout} onLogin={() => setUser(null)} /> : <Login onDone={setUser} />}<UpdateNotice /><Toasts /></>
+  return <>{user ? <Home user={user} onLogout={logout} onLogin={() => setUser(null)} /> : <Login onDone={setUser} />}<NewsCard /><Toasts /></>
 }
