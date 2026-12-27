@@ -6,6 +6,7 @@ from inventory import api as inventory
 
 router = SimpleRouter()
 router.register("warehouses", inventory.WarehouseViewSet, "warehouse")
+router.register("teams", inventory.TeamViewSet, "team")
 router.register("users", accounts.UserViewSet, "user")
 router.register("tokens", accounts.TokenViewSet, "token")
 

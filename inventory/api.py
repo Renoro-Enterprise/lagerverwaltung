@@ -19,9 +19,9 @@ from accounts import codes
 from accounts.throttle import CodeThrottle
 
 from . import photos, services
-from .models import Article, Booking, Device, Invite, Location, Membership, Photo, Recipient, Warehouse
-
-Role = Membership.Role
+from .models import (
+    Article, Booking, Device, Invite, Location, Membership, Photo, Recipient, Role, Team, TeamMember, Warehouse,
+)
 
 
 class Pages(PageNumberPagination):
@@ -89,6 +89,7 @@ class FieldSerializer(serializers.Serializer):
 
 
 class WarehouseSerializer(ModelRules):
+    team_name = serializers.CharField(source="team.name", read_only=True, default="")
     role = serializers.SerializerMethodField()
     categories = serializers.ListField(child=serializers.CharField(max_length=60), max_length=100, required=False)
     custom_fields = FieldSerializer(many=True, required=False, source="fields")
@@ -98,9 +99,18 @@ class WarehouseSerializer(ModelRules):
     class Meta:
         model = Warehouse
         fields = [
-            "id", "name", "mode", "role", "use_places", "use_labels", "use_recipients", "use_history",
+            "id", "name", "mode", "role", "team", "team_name", "use_places", "use_labels", "use_recipients", "use_history",
             "number_prefix", "number_digits", "warranty_days", "categories", "custom_fields",
         ]
+
+    def get_fields(self):
+        fields = serializers.ModelSerializer.get_fields(self)  # ein Team gehört zu keinem Lager
+        # Nur eigene Teams, und nur solche, in denen man mehr als zusehen darf.
+        mine = Q(memberships__in=self.context["request"].user.team_memberships.exclude(role=Role.VIEWER))
+        if isinstance(self.instance, Warehouse) and self.instance.team_id:
+            mine |= Q(pk=self.instance.team_id)
+        fields["team"].queryset = Team.objects.filter(mine).distinct()
+        return fields
 
     def get_role(self, warehouse):
         return getattr(warehouse, "my_role", Role.ADMIN)
@@ -124,8 +134,7 @@ class WarehouseViewSet(viewsets.ModelViewSet):
     serializer_class = WarehouseSerializer
 
     def get_queryset(self):
-        role = Membership.objects.filter(warehouse=OuterRef("pk"), user=self.request.user).values("role")[:1]
-        return Warehouse.objects.annotate(my_role=Subquery(role)).filter(my_role__isnull=False)
+        return Warehouse.visible_to(self.request.user)
 
     def get_object(self):
         warehouse = super().get_object()
@@ -139,6 +148,12 @@ class WarehouseViewSet(viewsets.ModelViewSet):
         if user.memberships.filter(role=Role.ADMIN).count() >= settings.MAX_WAREHOUSES:
             raise serializers.ValidationError({"__all__": [f"Mehr als {settings.MAX_WAREHOUSES} eigene Lager gehen nicht."]})
         Membership.objects.create(user=user, warehouse=serializer.save(), role=Role.ADMIN)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        warehouse = serializer.save()
+        if not warehouse.team_id:
+            services.keep_managed(warehouse, self.request.user)
 
     def perform_destroy(self, warehouse):
         if self.request.data.get("name") != warehouse.name:
@@ -154,11 +169,118 @@ class JoinView(APIView):
         invite = Invite.find(codes.digest(request.data.get("code", "")))
         if not invite:
             raise serializers.ValidationError({"code": ["Dieser Code gilt nicht oder ist abgelaufen."]})
-        warehouse = invite.warehouse
-        _, new = Membership.objects.get_or_create(user=request.user, warehouse=warehouse, defaults={"role": invite.role})
+        target = invite.team or invite.warehouse
+        _, new = target.memberships.get_or_create(user=request.user, defaults={"role": invite.role})
         if new:
             invite.delete()
-        return Response({"id": warehouse.pk, "name": warehouse.name})
+        if invite.team:
+            first = target.warehouses.first()
+            return Response({"id": first and first.pk, "name": target.name, "team": target.pk})
+        return Response({"id": target.pk, "name": target.name})
+
+
+def new_invite(target, role):
+    if role not in Role.values:
+        raise serializers.ValidationError({"role": ["Diese Rechte gibt es nicht."]})
+    target.invites.filter(expires_at__lt=timezone.now()).delete()
+    code = codes.new(4)
+    invite = target.invites.create(role=role, digest=codes.digest(code), expires_at=timezone.now() + timedelta(days=7))
+    return Response({"code": code, "expires_at": invite.expires_at}, status=201)
+
+
+class TeamMemberSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+
+    class Meta:
+        model = TeamMember
+        fields = ["id", "username", "role", "user"]
+        read_only_fields = ["user"]
+
+
+class TeamSerializer(ModelRules):
+    role = serializers.SerializerMethodField()
+    members = TeamMemberSerializer(source="memberships", many=True, read_only=True)
+    warehouses = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Team
+        fields = ["id", "name", "role", "members", "warehouses"]
+
+    def get_role(self, team):
+        me = self.context["request"].user.pk
+        return next(m.role for m in team.memberships.all() if m.user_id == me)
+
+    def get_warehouses(self, team):
+        return [{"id": w.pk, "name": w.name, "mode": w.mode} for w in team.warehouses.all()]
+
+
+class TeamViewSet(viewsets.ModelViewSet):
+    """Ein fremdes Team gibt es nicht (404). Ändern und einladen darf nur, wer das Team verwaltet."""
+
+    serializer_class = TeamSerializer
+    open_actions = {"leave"}
+
+    def get_queryset(self):
+        return Team.objects.filter(memberships__user=self.request.user).prefetch_related("memberships__user", "warehouses")
+
+    def get_object(self):
+        team = super().get_object()
+        if self.request.method not in SAFE_METHODS and self.action not in self.open_actions:
+            if not team.memberships.filter(user=self.request.user, role=Role.ADMIN).exists():
+                raise PermissionDenied("Das darf nur, wer dieses Team verwaltet.")
+        return team
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.team_memberships.filter(role=Role.ADMIN).count() >= settings.MAX_WAREHOUSES:
+            raise serializers.ValidationError({"__all__": [f"Mehr als {settings.MAX_WAREHOUSES} eigene Teams gehen nicht."]})
+        TeamMember.objects.create(user=user, team=serializer.save(), role=Role.ADMIN)
+
+    @transaction.atomic
+    def perform_destroy(self, team):
+        services.delete_team(team, self.request.user)
+
+    def keep_an_admin(self, team, member):
+        if not team.memberships.filter(role=Role.ADMIN).exclude(pk=member.pk).exists():
+            raise serializers.ValidationError({"__all__": ["Mindestens eine Person muss das Team verwalten. Gib zuerst jemand anderem die Rechte oder lösche das Team."]})
+
+    @action(detail=True, methods=["post"])
+    def invite(self, request, pk=None):
+        return new_invite(self.get_object(), request.data.get("role", Role.MEMBER))
+
+    @action(detail=True, methods=["patch", "delete"], url_path=r"members/(?P<member>\d+)")
+    def member(self, request, pk=None, member=None):
+        team = self.get_object()
+        person = team.memberships.filter(pk=member).first()
+        if not person:
+            raise Http404
+        if request.method == "DELETE":
+            self.keep_an_admin(team, person)
+            person.delete()
+            return Response(status=204)
+        serializer = TeamMemberSerializer(person, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        if serializer.validated_data.get("role", person.role) != Role.ADMIN:
+            self.keep_an_admin(team, person)
+        serializer.save()
+        return Response(serializer.data)
+
+    @action(detail=True, methods=["post"])
+    def leave(self, request, pk=None):
+        team = self.get_object()
+        person = team.memberships.get(user=request.user)
+        self.keep_an_admin(team, person)
+        person.delete()
+        return Response(status=204)
+
+    @action(detail=True)
+    def activity(self, request, pk=None):
+        """Die letzten Buchungen aus allen Lagern des Teams."""
+        bookings = Booking.objects.filter(warehouse__team=self.get_object(), warehouse__use_history=True)
+        bookings = bookings.select_related("user", "article", "device", "recipient", "warehouse")[:12]
+        lines = BookingSerializer(bookings, many=True, context={"request": request}).data
+        return Response([{**line, "warehouse": b.warehouse_id, "warehouse_name": b.warehouse.name} for line, b in zip(lines, bookings)])
 
 
 class InWarehouse:
@@ -168,13 +290,10 @@ class InWarehouse:
 
     def check_permissions(self, request):
         super().check_permissions(request)
-        membership = (
-            Membership.objects.select_related("warehouse")
-            .filter(user=request.user, warehouse=self.kwargs["warehouse"]).first()
-        )
-        if not membership:
+        warehouse = Warehouse.visible_to(request.user).filter(pk=self.kwargs["warehouse"]).first()
+        if not warehouse:
             raise Http404
-        self.warehouse, self.role = membership.warehouse, membership.role
+        self.warehouse, self.role = warehouse, warehouse.my_role
         if self.admin_only and self.role != Role.ADMIN:
             raise PermissionDenied("Das darf nur, wer dieses Lager verwaltet.")
         if self.role == Role.VIEWER and request.method not in SAFE_METHODS:
@@ -201,7 +320,7 @@ class MemberViewSet(InWarehouse, mixins.ListModelMixin, mixins.UpdateModelMixin,
         return self.warehouse.memberships.select_related("user")
 
     def keep_an_admin(self, member):
-        if not self.warehouse.memberships.filter(role=Role.ADMIN).exclude(pk=member.pk).exists():
+        if not self.warehouse.team_id and not self.warehouse.memberships.filter(role=Role.ADMIN).exclude(pk=member.pk).exists():
             raise serializers.ValidationError({"__all__": ["Mindestens eine Person muss das Lager verwalten."]})
 
     def perform_update(self, serializer):
@@ -215,15 +334,7 @@ class MemberViewSet(InWarehouse, mixins.ListModelMixin, mixins.UpdateModelMixin,
 
     @action(detail=False, methods=["post"])
     def invite(self, request, warehouse=None):
-        role = request.data.get("role", Role.MEMBER)
-        if role not in Role.values:
-            raise serializers.ValidationError({"role": ["Diese Rechte gibt es nicht."]})
-        self.warehouse.invites.filter(expires_at__lt=timezone.now()).delete()
-        code = codes.new(4)
-        invite = Invite.objects.create(
-            warehouse=self.warehouse, role=role, digest=codes.digest(code), expires_at=timezone.now() + timedelta(days=7)
-        )
-        return Response({"code": code, "expires_at": invite.expires_at}, status=201)
+        return new_invite(self.warehouse, request.data.get("role", Role.MEMBER))
 
 
 class LeaveView(InWarehouse, APIView):
@@ -237,9 +348,11 @@ class LeaveView(InWarehouse, APIView):
                 raise
 
     def post(self, request, warehouse):
-        member = self.warehouse.memberships.get(user=request.user)
+        member = self.warehouse.memberships.filter(user=request.user).first()
+        if not member:
+            raise serializers.ValidationError({"__all__": [f"Du bist über das Team „{self.warehouse.team.name}“ in diesem Lager. Verlassen kannst du das Team."]})
         others = self.warehouse.memberships.exclude(pk=member.pk)
-        if member.role == Role.ADMIN and not others.filter(role=Role.ADMIN).exists():
+        if not self.warehouse.team_id and member.role == Role.ADMIN and not others.filter(role=Role.ADMIN).exists():
             raise serializers.ValidationError({"__all__": ["Du verwaltest dieses Lager als Einziger. Du kannst es löschen oder zuerst jemand anderem die Rechte geben."]})
         member.delete()
         return Response(status=204)

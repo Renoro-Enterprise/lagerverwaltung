@@ -1,13 +1,14 @@
-import { LogOut, Plus, QrCode, X } from 'lucide-react'
+import { LogOut, Plus, QrCode, UserPlus, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { KeyboardEvent, useEffect, useState, useRef } from 'react'
 import { Link } from 'wouter'
-import { api, changed, CustomField, moment, Role, ROLE, useApi, User, Warehouse } from '../api'
+import { api, changed, CustomField, moment, useApi, User, Warehouse } from '../api'
 import { navigation } from '../App'
 import { getServer, VERSION } from '../platform'
 import { Prefs, setPrefs, usePrefs, useWarehouse } from '../prefs'
 import { Dialog, Field, Form, Head, Icon, Note, Switch, Tabs, Tape, toast } from '../ui'
 import { RecoveryNote } from './Login'
+import { InviteDialog, Member, People, useTeams } from './Teams'
 
 type Token = { id: number; name: string; current: boolean; created_at: string; last_used_at: string }
 
@@ -100,7 +101,7 @@ function DeleteAccount({ onClose, onGone }: { onClose(): void; onGone(): void })
   const [password, setPassword] = useState('')
   return (
     <Dialog title="Konto löschen" onClose={onClose}>
-      <p className="setup">Dein Konto und alle Lager, in denen du allein bist, werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.</p>
+      <p className="setup">Dein Konto und alle Teams und Lager, in denen du allein bist, werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.</p>
       <Form action="Endgültig löschen" onSubmit={async () => { await api('DELETE', '/auth/me/', { password }); onGone() }}>
         {(errors) => <Field label="Passwort" error={errors.password}><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
       </Form>
@@ -155,7 +156,7 @@ function WarehouseSettings() {
   const enter = (action: () => void) => (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); action() } }
   return (
     <div className="narrow">
-      <Form action="Speichern" onSubmit={async () => { const { id, role, ...body } = data; await api('PATCH', `/warehouses/${id}/`, body); toast('Gespeichert'); changed() }}>
+      <Form action="Speichern" onSubmit={async () => { const { id, role, team, team_name, ...body } = data; await api('PATCH', `/warehouses/${id}/`, body); toast('Gespeichert'); changed() }}>
         {(errors) => <>
           <section>
             <Field label="Name" error={errors.name}><input value={data.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} /></Field>
@@ -207,27 +208,32 @@ function WarehouseSettings() {
 }
 const FIELD = { text: 'Text', number: 'Zahl', date: 'Datum' }
 
-type Member = { id: number; username: string; role: Role; user: number }
-
-function Members({ me }: { me: User }) {
+function Access({ me }: { me: User }) {
+  const warehouse = useWarehouse()
   const { data, error } = useApi<Member[]>('~/members/')
-  const [role, setRole] = useState<Role>('member')
-  const [code, setCode] = useState('')
-  const roles = Object.entries(ROLE) as [Role, string][]
-  const act = (call: Promise<unknown>) => call.then(changed, (e) => { toast(e.message); changed() })
+  const { data: teams } = useTeams()
+  const [inviting, setInviting] = useState(false)
+  const choices = teams?.filter((t) => t.role !== 'viewer' || t.id === warehouse.team) ?? []
+  const share = (team: string) => api('PATCH', `/warehouses/${warehouse.id}/`, { team: Number(team) || null }).then(changed, (e) => { toast(e.message); changed() })
   return (
-    <section className="narrow">
-      {error && <Note bad>{error}</Note>}
-      <ul className="plain">{data?.map((m) => (
-        <li key={m.id}><span>{m.username}{m.user === me.id && <span className="muted"> (du)</span>}</span>
-          <span className="actions"><select aria-label={`Rechte von ${m.username}`} value={m.role} onChange={(e) => act(api('PATCH', `~/members/${m.id}/`, { role: e.target.value }))}>{roles.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-            {m.user !== me.id && <button onClick={() => act(api('DELETE', `~/members/${m.id}/`))}>Entfernen</button>}</span></li>
-      ))}</ul>
-      <h2 className="next">Einladen</h2>
-      <Field label="Darf"><Tabs label="Rechte" value={role} onChange={(r) => { setRole(r); setCode('') }} options={roles} /></Field>
-      {code ? <><p>Gib diesen Code weiter. Er gilt sieben Tage und für eine Person.</p><p className="recovery">{code}</p></>
-        : <button className="primary" onClick={() => api('POST', '~/members/invite/', { role }).then((r) => setCode(r.code), (e) => toast(e.message))}>Einladungscode erzeugen</button>}
-    </section>
+    <>
+      <section>
+        <h2>Team</h2>
+        {teams && (choices.length || warehouse.team ? <>
+          <Field label="Dieses Lager gehört zu" hint="Alle im Team kommen hinein, mit ihren Rechten aus dem Team"><select value={warehouse.team ?? ''} onChange={(e) => share(e.target.value)}>
+            <option value="">Keinem Team</option>
+            {warehouse.team && !choices.some((t) => t.id === warehouse.team) && <option value={warehouse.team}>{warehouse.team_name}</option>}
+            {choices.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+          {choices.some((t) => t.id === warehouse.team) && <Link className="button" href={`/teams/${warehouse.team}`}>Team öffnen</Link>}
+        </> : <><p>Mit einem Team teilst du mehrere Lager auf einmal.</p><div className="actions"><Link className="button" href="/teams">Zu den Teams</Link></div></>)}
+      </section>
+      <section>
+        <header><h2>Nur in diesem Lager</h2><button onClick={() => setInviting(true)}><Icon of={UserPlus} />Einladen</button></header>
+        {error && <Note bad>{error}</Note>}
+        {data && <People members={data} me={me} path="~/members/" edit />}
+      </section>
+      {inviting && <InviteDialog to={warehouse.name} path="~/members/invite/" onClose={() => setInviting(false)} />}
+    </>
   )
 }
 
@@ -284,19 +290,23 @@ export function Settings({ user, tab = 'aussehen', onLogout }: { user: User; tab
   useEffect(() => { bar.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab])
   const warehouse = useWarehouse()
   const tabs = [
-    ['aussehen', 'Aussehen'], ['lager', 'Dieses Lager'], ...(warehouse.canManage ? [['mitglieder', 'Mitglieder']] : []),
-    ['geraete', 'Geräte'], ['konto', 'Konto'], ...(user.role === 'admin' ? [['server', 'Server']] : []),
+    ['aussehen', 'Aussehen'], ['lager', 'Dieses Lager'], ...(warehouse.canManage ? [['mitglieder', 'Zugriff']] : []),
+    ['geraete', 'Verbundene Geräte'], ['konto', 'Konto'], ...(user.role === 'admin' ? [['server', 'Server']] : []),
   ]
   return (
     <>
       <Head title="Einstellungen" />
+      <div className="settings">
       <nav ref={bar} className="tabs links-tabs" aria-label="Einstellungen">{tabs.map(([key, text]) => <Link key={key} href={`/einstellungen/${key}`} replace aria-current={key === tab ? 'page' : undefined}>{text}</Link>)}</nav>
+      <div>
       {tab === 'aussehen' && <Look />}
       {tab === 'lager' && <WarehouseSettings key={JSON.stringify(warehouse)} />}
-      {tab === 'mitglieder' && warehouse.canManage && <Members me={user} />}
+      {tab === 'mitglieder' && warehouse.canManage && <Access me={user} />}
       {tab === 'geraete' && <Apps />}
       {tab === 'konto' && <Account user={user} onLogout={onLogout} />}
       {tab === 'server' && user.role === 'admin' && <Users me={user} />}
+      </div>
+      </div>
     </>
   )
 }

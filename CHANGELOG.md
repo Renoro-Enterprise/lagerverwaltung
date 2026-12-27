@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2.1.0
+
+- Teams: Leute einmal einladen und mehrere Lager gemeinsam nutzen, mit eigenen Rechten für jede Person
+- Die Teamseite zeigt gemeinsame Lager, Mitglieder und die letzten Buchungen aus allen Lagern
+- Neue Oberfläche, die standardmäßig dunkel ist und die ganze Breite nutzt. Hell bleibt unter „Aussehen“ wählbar
+- Einstellungen mit eigener Seitenleiste, Zugriff auf ein Lager steht jetzt unter „Zugriff“
+- Website dunkel und über die ganze Breite
+- Server: Diese Version ändert die Datenbank, bitte vorher sichern
+
 ## 2.0.1
 - Ruhigere Listen: Nur noch das Wichtigste ist farbig markiert
 - Räume zeigen in der Übersicht, was darin liegt, auch ohne Fotos

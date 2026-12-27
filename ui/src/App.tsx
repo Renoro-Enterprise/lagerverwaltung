@@ -1,5 +1,5 @@
 import { onBackButtonPress } from '@tauri-apps/api/app'
-import { ArrowLeftRight, Boxes, Camera, Check, ChevronsUpDown, Handshake, House, LayoutGrid, Laptop, LucideIcon, Menu, Plus, ScanLine, Search, Settings as Cog, UserRound, Warehouse as Hall } from 'lucide-react'
+import { ArrowLeftRight, Boxes, Camera, Check, ChevronsUpDown, Handshake, House, LayoutGrid, Laptop, LucideIcon, Menu, Plus, ScanLine, Search, Settings as Cog, UserRound, UsersRound, Warehouse as Hall } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter'
 import { api, openWarehouse, User, useApi, Warehouse } from './api'
@@ -16,6 +16,7 @@ import { Overview } from './pages/Overview'
 import { PlacePage, Places, RecipientPage, Recipients } from './pages/Places'
 import { lookup, Scan } from './pages/Scan'
 import { Settings } from './pages/Settings'
+import { TeamPage, Teams } from './pages/Teams'
 import { NewWarehouse, Welcome } from './pages/Welcome'
 import { Icon, Note, toast, Toasts } from './ui'
 import { UpdateNotice } from './Update'
@@ -33,6 +34,7 @@ export function navigation(w: Warehouse): Entry[] {
   ]
   return all.filter((e): e is Entry => !!e)
 }
+const TEAMS: Entry = ['/teams', 'Teams', UsersRound]
 const SETTINGS: Entry = ['/einstellungen', 'Einstellungen', Cog]
 const active = (path: string, href: string) => (href === '/' ? path === '/' : path.startsWith(href))
 
@@ -56,9 +58,11 @@ function Switcher({ all, current }: { all: Warehouse[]; current: Warehouse }) {
   const icon = (w: Warehouse) => <Icon of={w.mode === 'home' ? House : Hall} />
   return (
     <div className="switcher" ref={box}>
-      <button aria-expanded={open} onClick={() => setOpen(!open)}><span className="badge">{icon(current)}</span><span>{current.name}<small>{current.mode === 'home' ? 'Zuhause' : 'Firma'}</small></span><Icon of={ChevronsUpDown} /></button>
+      <button aria-expanded={open} onClick={() => setOpen(!open)}><span className="badge">{icon(current)}</span><span>{current.name}<small>{current.team_name ? `Team ${current.team_name}` : current.mode === 'home' ? 'Zuhause' : 'Firma'}</small></span><Icon of={ChevronsUpDown} /></button>
       {open && <ul>
-        {all.map((w) => <li key={w.id}><button onClick={() => { setOpen(false); go('/'); setPrefs({ warehouse: w.id }) }}>{icon(w)}<span>{w.name}</span>{w.id === current.id && <Icon of={Check} />}</button></li>)}
+        {[...all].sort((a, b) => a.team_name.localeCompare(b.team_name)).map((w, i, list) => <li key={w.id}>
+          {w.team_name && w.team !== list[i - 1]?.team && <p className="muted">{w.team_name}</p>}
+          <button onClick={() => { setOpen(false); go('/'); setPrefs({ warehouse: w.id }) }}>{icon(w)}<span>{w.name}</span>{w.id === current.id && <Icon of={Check} />}</button></li>)}
         <li><button onClick={() => { setOpen(false); go('/lager-neu') }}><Icon of={Plus} /><span>Neues Lager</span></button></li>
       </ul>}
     </div>
@@ -122,6 +126,7 @@ function Shell({ user, all, warehouse, onLogout }: { user: User; all: Warehouse[
           </label>
         </form>
         <nav aria-label="Lager"><NavLinks items={nav} /></nav>
+        <nav className="apart" aria-label="Zusammenarbeit"><NavLinks items={[TEAMS]} /></nav>
         <nav className="last" aria-label="Verwaltung"><NavLinks items={[...(edit && !home ? [['/aufnehmen', 'Fotografieren', Camera] as Entry] : []), SETTINGS]} /></nav>
       </aside>
       <main className="page">
@@ -141,9 +146,11 @@ function Shell({ user, all, warehouse, onLogout }: { user: User; all: Warehouse[
           <Route path="/etiketten" component={Labels} />
           <Route path="/scannen" component={Scan} />
           <Route path="/aufnehmen">{edit ? <Capture /> : <Redirect to="/" />}</Route>
+          <Route path="/teams" component={Teams} />
+          <Route path="/teams/:id">{({ id }) => <TeamPage key={id} id={id} me={user} all={all} />}</Route>
           <Route path="/lager-neu"><NewWarehouse /></Route>
           <Route path="/einstellungen/:tab?">{({ tab }) => <Settings user={user} tab={tab} onLogout={onLogout} />}</Route>
-          <Route path="/mehr"><nav className="more-menu" aria-label="Mehr"><NavLinks items={[...nav.slice(short.length), SETTINGS]} /></nav></Route>
+          <Route path="/mehr"><nav className="more-menu" aria-label="Mehr"><NavLinks items={[...nav.slice(short.length), TEAMS, SETTINGS]} /></nav></Route>
           <Route path="/d/:number">{({ number }) => <OpenNumber number={decodeURIComponent(number)} />}</Route>
           <Route><Note>Diese Seite gibt es nicht.</Note></Route>
         </Switch>
@@ -151,7 +158,7 @@ function Shell({ user, all, warehouse, onLogout }: { user: User; all: Warehouse[
       <nav className="bottom" aria-label="Hauptmenü">
         <NavLinks items={short.slice(0, short.length > 2 ? 2 : 1)} />
         <Link href={middle[0]} className="scan-button" aria-label={middle[1]}><Icon of={middle[2]} /></Link>
-        <NavLinks items={[...short.slice(short.length > 2 ? 2 : 1), nav.length > short.length ? ['/mehr', 'Mehr', Menu] : SETTINGS]} />
+        <NavLinks items={[...short.slice(short.length > 2 ? 2 : 1), ['/mehr', 'Mehr', Menu]]} />
       </nav>
     </div>
   )

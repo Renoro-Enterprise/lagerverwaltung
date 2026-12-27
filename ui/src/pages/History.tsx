@@ -14,8 +14,12 @@ function where(b: Booking) {
   return from && to ? `${from} → ${to}` : to || from
 }
 
-export function Bookings({ items, single }: { items: Booking[]; single?: boolean }) {
+type Line = Booking & { warehouse?: number; warehouse_name?: string }
+
+/** open: Die Liste mischt mehrere Lager, ein Klick wechselt dann erst dorthin. */
+export function Bookings({ items, single, open }: { items: Line[]; single?: boolean; open?(warehouse: number, path: string): void }) {
   const kinds = useWarehouse().mode === 'home' ? HOME_KIND : KIND
+  const jump = (b: Line, path: string) => (e: { preventDefault(): void }) => { if (open && b.warehouse) { e.preventDefault(); open(b.warehouse, path) } }
   return (
     <ol className="bookings">
       {items.map((b) => (
@@ -25,11 +29,11 @@ export function Bookings({ items, single }: { items: Booking[]; single?: boolean
             <p>
               <b>{kinds[b.kind]}</b>{' '}
               {!single && (b.device
-                ? <Link href={`/geraete/${b.device}`}><Tape>{b.inventory_number}</Tape> {b.article_name}</Link>
-                : <Link href={`/artikel/${b.article}`}>{b.quantity} × {b.article_name}</Link>)}
+                ? <Link href={`/geraete/${b.device}`} onClick={jump(b, `/geraete/${b.device}`)}><Tape>{b.inventory_number}</Tape> {b.article_name}</Link>
+                : <Link href={`/artikel/${b.article}`} onClick={jump(b, `/artikel/${b.article}`)}>{b.quantity} × {b.article_name}</Link>)}
               {single && !b.device && `${b.quantity} Stück`}
             </p>
-            <p className="muted">{where(b)}{b.note && <> · {b.note}</>} · {b.username}</p>
+            <p className="muted">{where(b)}{b.note && <> · {b.note}</>} · {b.username}{b.warehouse_name && ` · ${b.warehouse_name}`}</p>
           </div>
         </li>
       ))}

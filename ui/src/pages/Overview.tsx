@@ -39,11 +39,11 @@ export function Overview() {
           </div>
         )}
       </section>
-      <div className="split">
-        {warehouse.use_history && <section>
+      <div className="dash">
+        <div>{warehouse.use_history && <section>
           <h2>Zuletzt gebucht</h2>
           {recent.length ? <Bookings items={recent} /> : <Note>Noch keine Buchungen</Note>}
-        </section>}
+        </section>}</div>
         <div>
           <section>
             <h2>Nachbestellen</h2>

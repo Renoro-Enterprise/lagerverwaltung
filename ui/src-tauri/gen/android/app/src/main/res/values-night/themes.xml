@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
-    <style name="Theme.lagerverwaltung" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">#131514</item>
+    <style name="Theme.lagerverwaltung" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#121416</item>
     </style>
 </resources>

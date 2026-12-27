@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
 
-from .models import Article, Booking, Device, Photo
+from .models import Article, Booking, Device, Photo, Role
 
 Kind = Booking.Kind
 Status = Device.Status
@@ -178,6 +178,19 @@ def delete_place(place):
 
 
 @transaction.atomic
+def keep_managed(warehouse, user):
+    """Ohne Team braucht ein Lager jemanden, der es verwaltet. Fehlt so jemand, übernimmt es user."""
+    if not warehouse.memberships.filter(role=Role.ADMIN).exists():
+        warehouse.memberships.update_or_create(user=user, defaults={"role": Role.ADMIN})
+
+
+def delete_team(team, user):
+    """Die Lager bleiben bestehen und gehen an ihre direkten Mitglieder zurück."""
+    for warehouse in team.warehouses.all():
+        keep_managed(warehouse, user)
+    team.delete()
+
+
 def delete_warehouse(warehouse):
     """Die Reihenfolge folgt den Verweisen, von außen nach innen."""
     Booking.objects.filter(warehouse=warehouse).delete()

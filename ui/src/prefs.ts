@@ -11,14 +11,21 @@ export type Prefs = {
   drawings: boolean
   start: string
   warehouse: number
+  /** Seit wann es diese Einstellungen gibt. Ab 3 ist Dunkel die Vorgabe. */
+  since: number
 }
 
 const DEFAULTS: Prefs = {
-  theme: 'auto', accent: 'auto', density: 'roomy', text: 'normal', view: 'cards', drawings: true, start: '/', warehouse: 0,
+  theme: 'dark', accent: 'auto', density: 'roomy', text: 'normal', view: 'cards', drawings: true, start: '/', warehouse: 0, since: 3,
 }
 
 let prefs = DEFAULTS
-try { prefs = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('prefs') ?? '{}') } } catch { /* dann eben die Vorgaben */ }
+try {
+  const saved = JSON.parse(localStorage.getItem('prefs') ?? '{}')
+  // Früher stand hier „auto“, ohne dass jemand es gewählt hatte.
+  if (!saved.since && saved.theme === 'auto') delete saved.theme
+  prefs = { ...DEFAULTS, ...saved, since: 3 }
+} catch { /* dann eben die Vorgaben */ }
 let mode: Mode = 'company'
 const listeners = new Set<() => void>()
 

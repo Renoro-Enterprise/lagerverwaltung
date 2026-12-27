@@ -16,8 +16,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from inventory.models import Membership
-from inventory.services import delete_warehouse
+from inventory.models import Membership, Role
+from inventory.services import delete_team, delete_warehouse
 
 from . import codes
 from .auth import AdminOnly, confirmed_totp
@@ -223,13 +223,20 @@ class MeView(APIView):
 
     @transaction.atomic
     def delete(self, request):
-        """Löscht das Konto und alle Lager, in denen sonst niemand ist."""
+        """Löscht das Konto und alle Teams und Lager, in denen sonst niemand ist."""
         user = request.user
         if not user.check_password(str(request.data.get("password", ""))):
             raise serializers.ValidationError({"password": ["Das Passwort stimmt nicht."]})
         if user.is_admin_role and not User.objects.filter(role=User.Role.ADMIN, is_active=True).exclude(pk=user.pk).exists():
             raise serializers.ValidationError("Du bist der einzige Admin dieses Servers.")
-        for membership in user.memberships.select_related("warehouse"):
+        for member in user.team_memberships.select_related("team"):
+            others = member.team.memberships.exclude(pk=member.pk)
+            if not others.exists():
+                delete_team(member.team, user)
+            elif member.role == Role.ADMIN and not others.filter(role=Role.ADMIN).exists():
+                raise serializers.ValidationError(f"Gib zuerst jemand anderem die Rechte für das Team „{member.team.name}“.")
+        # Lager eines Teams verwaltet das Team weiter.
+        for membership in user.memberships.filter(warehouse__team=None).select_related("warehouse"):
             others = membership.warehouse.memberships.exclude(pk=membership.pk)
             if not others.exists():
                 delete_warehouse(membership.warehouse)

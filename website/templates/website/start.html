@@ -7,47 +7,62 @@
     <p>Ein Lagersystem für die Firma und für Zuhause. Am Windows-PC und am Handy siehst du denselben Stand.</p>
     <p class="actions">{% if registration %}<a class="button primary" href="/registrieren/">Kostenlos registrieren</a><a class="button" href="#apps">Apps laden</a>{% else %}<a class="button primary" href="{{ releases }}/Lagerverwaltung-Setup.exe">Für Windows laden</a><a class="button" href="{{ releases }}/Lagerverwaltung.apk">Für Android laden</a>{% endif %}</p>
   </div>
-  <div class="floor"><img src="{% static 'website/firma.webp' %}" width="1800" height="1138" alt="Die Windows-App zeigt drei Regale mit Laptops, Servern und Kartons in ihren Fächern"></div>
+  <img src="{% static 'website/firma.webp' %}" width="1800" height="1138" alt="Die Windows-App zeigt drei Regale mit Laptops, Servern und Kartons in ihren Fächern">
 </section>
 
-<section class="two">
-  <article>
+<section class="mode">
+  <div>
     <h2><span class="tape">Firma</span></h2>
     <p>Standorte, Räume, Regale und Fächer, so tief verzweigt wie dein Lager. Jedes Gerät hat eine Inventarnummer und ein Etikett mit QR-Code.</p>
-    <ul>
-      <li>Ausgeben an Mitarbeiter, Kunden und Projekte</li>
-      <li>Jede Bewegung bleibt nachlesbar</li>
-      <li>Hinweise bei wenig Bestand und endender Garantie</li>
-      <li>Mitarbeiter einladen und Rechte vergeben</li>
-    </ul>
-  </article>
-  <article>
+  </div>
+  <ul>
+    <li>Ausgeben an Mitarbeiter, Kunden und Projekte</li>
+    <li>Jede Bewegung bleibt nachlesbar</li>
+    <li>Hinweise bei wenig Bestand und endender Garantie</li>
+    <li>Etiketten auf Rolle oder A4 drucken</li>
+  </ul>
+</section>
+
+<section class="mode">
+  <div>
     <h2><span class="tape blue">Zuhause</span></h2>
     <p>Du trägst ein, was du hast, und bist fertig. Räume und Kisten sind möglich, aber kein Muss.</p>
-    <ul>
-      <li>Ding für Ding fotografieren, Namen am Ende tippen</li>
-      <li>Sehen, wer sich was geliehen hat</li>
-      <li>Mit Familie oder Mitbewohnern teilen</li>
-    </ul>
-  </article>
+  </div>
+  <ul>
+    <li>Ding für Ding fotografieren, Namen am Ende tippen</li>
+    <li>Sehen, wer sich was geliehen hat</li>
+    <li>Suchen statt Kisten öffnen</li>
+    <li>Mit Familie oder Mitbewohnern teilen</li>
+  </ul>
+</section>
+
+<section class="teams">
+  <img src="{% static 'website/team.webp' %}" width="1800" height="1138" alt="Die Teamseite zeigt zwei gemeinsame Lager, vier Personen mit ihren Rechten und die letzten Buchungen" loading="lazy">
+  <div>
+    <h2>Ein Team, dieselben Regale</h2>
+    <p>Leg ein Team an, gib ihm eure Lager und lade die anderen mit einem Code ein. Du bestimmst, wer verwalten, buchen oder nur ansehen darf.</p>
+    <p>Bei jeder Buchung steht, wer sie gemacht hat. So weiß jeder, wo das Gerät gerade ist.</p>
+  </div>
 </section>
 
 <section class="phone">
-  <img src="{% static 'website/zuhause.webp' %}" width="640" height="1313" alt="Die Handy-App zeigt Fotos von Werkzeug, Kabeln und Elektronik mit Anzahl und Ort" loading="lazy">
   <div>
     <h2>Mit dem Handy durch den Keller</h2>
     <p>Der große Knopf unten öffnet die Kamera. Zuhause wird aus jedem Foto ein Eintrag, in der Firma liest er das Etikett.</p>
-    <h2>Handy und PC verbinden</h2>
+    <h3>Handy und PC verbinden</h3>
     <p>Die Windows-App zeigt einen QR-Code, das Handy scannt ihn. Danach sind beide mit demselben Konto angemeldet, ohne dass du das Passwort tippst.</p>
-    <h2>Dein eigener Server, wenn du willst</h2>
+    <h3>Dein eigener Server, wenn du willst</h3>
     <p>Der Quellcode ist offen. Wer seine Daten bei sich behalten möchte, betreibt den Server selbst und trägt in der App nur seine Adresse ein. <a href="/doku/#server">So geht es</a></p>
   </div>
+  <div class="stage"><div class="iphone"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 46 13" aria-hidden="true"><path d="M0 9h3v4H0zM5 6h3v7H5zM10 3h3v10h-3zM15 0h3v13h-3z"/><path d="M24 1h17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H24a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h17a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1zM24.500 3.500h16v6h-16zM44 5h1.500v3H44z"/></svg></div><img src="{% static 'website/zuhause.webp' %}" width="786" height="1596" alt="Die Handy-App zeigt Fotos von Werkzeug, Kabeln und Elektronik mit Anzahl und Ort" loading="lazy"></div></div><div class="iphone"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 46 13" aria-hidden="true"><path d="M0 9h3v4H0zM5 6h3v7H5zM10 3h3v10h-3zM15 0h3v13h-3z"/><path d="M24 1h17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H24a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h17a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1zM24.500 3.500h16v6h-16zM44 5h1.500v3H44z"/></svg></div><img src="{% static 'website/handy.webp' %}" width="786" height="1596" alt="Die Handy-App zeigt ein Regal mit Laptops, Kartons und Servern" loading="lazy"></div></div></div>
 </section>
 
 <section class="apps" id="apps">
   <h2>Apps laden</h2>
-  <p>Beide Apps suchen bei jedem Start nach einer neuen Version.{% if not registration %} Neue Konten auf unserem Server gibt es zurzeit nicht. Mit einem <a href="/doku/#server">eigenen Server</a> kannst du trotzdem loslegen.{% endif %}</p>
-  <p class="actions"><a class="button solid" href="{{ releases }}/Lagerverwaltung-Setup.exe">Für Windows</a><a class="button solid" href="{{ releases }}/Lagerverwaltung.apk">Für Android</a></p>
-  <p class="quiet">Windows warnt beim ersten Start, weil das Programm kein gekauftes Zertifikat hat. Android fragt, ob du Apps aus dem Browser installieren möchtest.</p>
+  <div>
+    <p>Beide Apps suchen bei jedem Start nach einer neuen Version.{% if not registration %} Neue Konten auf unserem Server gibt es zurzeit nicht. Mit einem <a href="/doku/#server">eigenen Server</a> kannst du trotzdem loslegen.{% endif %}</p>
+    <p class="actions"><a class="button solid" href="{{ releases }}/Lagerverwaltung-Setup.exe">Für Windows</a><a class="button solid" href="{{ releases }}/Lagerverwaltung.apk">Für Android</a></p>
+    <p class="quiet">Windows warnt beim ersten Start, weil das Programm kein gekauftes Zertifikat hat. Android fragt, ob du Apps aus dem Browser installieren möchtest. Für das iPhone gibt es noch keine App.</p>
+  </div>
 </section>
 {% endblock %}

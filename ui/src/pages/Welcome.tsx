@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { useLocation } from 'wouter'
+import { useLocation, useSearchParams } from 'wouter'
 import { api, changed, Mode, User, Warehouse } from '../api'
 import { setPrefs } from '../prefs'
 import { Rack } from '../Rack'
 import { Field, Form, Head, toast } from '../ui'
 import { SCENE } from './Login'
+import { JoinForm, useTeams } from './Teams'
 
 type Choice = 'company' | 'rooms' | 'simple'
 
@@ -40,9 +41,11 @@ function Choose() {
   const [, go] = useLocation()
   const [choice, setChoice] = useState<Choice>('rooms')
   const [name, setName] = useState('')
-  const [code, setCode] = useState('')
+  const [search] = useSearchParams()
+  const { data } = useTeams()
+  const teams = data?.filter((t) => t.role !== 'viewer') ?? []
+  const [team, setTeam] = useState(search.get('team') ?? '')
   const mode: Mode = choice === 'company' ? 'company' : 'home'
-  const enter = (w: { id: number; name: string }, text: string) => { toast(text); setPrefs({ warehouse: w.id }); go('/'); changed() }
   return (
     <>
       <div className="modes" role="radiogroup" aria-label="Art des Lagers">
@@ -56,17 +59,16 @@ function Choose() {
       <div className="split even">
         <section>
           <Form action="Lager anlegen" onSubmit={async () => {
-            const w = await api<Warehouse>('POST', '/warehouses/', { name, mode, use_places: choice !== 'simple' })
-            enter(w, `Angelegt: ${w.name}`)
+            const w = await api<Warehouse>('POST', '/warehouses/', { name, mode, use_places: choice !== 'simple', team: Number(team) || null })
+            toast(`Angelegt: ${w.name}`); setPrefs({ warehouse: w.id }); go('/'); changed()
           }}>
-            {(errors) => <Field label="Name des Lagers" error={errors.name}><input value={name} maxLength={60} placeholder={mode === 'home' ? 'Wohnung' : 'Hauptlager'} onChange={(e) => setName(e.target.value)} /></Field>}
+            {(errors) => <><Field label="Name des Lagers" error={errors.name}><input value={name} maxLength={60} placeholder={mode === 'home' ? 'Wohnung' : 'Hauptlager'} onChange={(e) => setName(e.target.value)} /></Field>
+              {teams.length > 0 && <Field label="Wer kommt hinein" error={errors.team}><select value={team} onChange={(e) => setTeam(e.target.value)}><option value="">Nur ich</option>{teams.map((t) => <option key={t.id} value={t.id}>Team {t.name}</option>)}</select></Field>}</>}
           </Form>
         </section>
         <section>
           <h2>Du wurdest eingeladen?</h2>
-          <Form action="Beitreten" onSubmit={async () => { const w = await api('POST', '/warehouses/join/', { code }); enter(w, `Du bist jetzt in ${w.name}`) }}>
-            {(errors) => <Field label="Einladungscode" error={errors.code}><input className="mono" autoCapitalize="characters" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>}
-          </Form>
+          <JoinForm />
         </section>
       </div>
     </>

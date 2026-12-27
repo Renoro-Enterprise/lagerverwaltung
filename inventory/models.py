@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models import Case, Exists, OuterRef, Value, When
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -9,8 +10,37 @@ no_slash = RegexValidator(r"/", "Schrägstriche sind hier nicht erlaubt.", inver
 MAX_DEPTH = 8
 
 
+class Role(models.TextChoices):
+    ADMIN = "admin", "Verwalten"
+    MEMBER = "member", "Buchen"
+    VIEWER = "viewer", "Nur ansehen"
+
+
+class Team(models.Model):
+    """Leute, die sich Lager teilen. Wer im Team ist, kommt in jedes Lager des Teams."""
+
+    name = models.CharField("Name", max_length=60)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+
+    def __str__(self):
+        return self.name
+
+
+class TeamMember(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="team_memberships")
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="memberships")
+    role = models.CharField("Rechte", max_length=10, choices=Role.choices, default=Role.MEMBER)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [models.UniqueConstraint(fields=["user", "team"], name="team_member_unique")]
+
+
 class Warehouse(models.Model):
-    """Ein Lager. Alles darin gehört nur seinen Mitgliedern."""
+    """Ein Lager. Alles darin gehört nur seinen Mitgliedern und seinem Team."""
 
     class Mode(models.TextChoices):
         COMPANY = "company", "Firma"
@@ -28,6 +58,7 @@ class Warehouse(models.Model):
     categories = models.JSONField("Kategorien", default=list, blank=True)
     fields = models.JSONField("Eigene Felder", default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    team = models.ForeignKey(Team, on_delete=models.SET_NULL, null=True, blank=True, related_name="warehouses", verbose_name="Team")
     members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="Membership", related_name="warehouses")
 
     class Meta:
@@ -35,6 +66,17 @@ class Warehouse(models.Model):
 
     def __str__(self):
         return self.name
+
+    @classmethod
+    def visible_to(cls, user):
+        """Alle Lager, in die jemand darf. my_role sind die Rechte, bei zwei Wegen hinein gelten die besseren."""
+        direct = Membership.objects.filter(warehouse=OuterRef("pk"), user=user)
+        by_team = TeamMember.objects.filter(team=OuterRef("team"), user=user)
+        best = Case(
+            *(When(Exists(direct.filter(role=r)) | Exists(by_team.filter(role=r)), then=Value(r)) for r in Role.values),
+            default=None, output_field=models.CharField(),
+        )
+        return cls.objects.annotate(my_role=best).filter(my_role__isnull=False).select_related("team")
 
     @property
     def is_home(self):
@@ -47,10 +89,9 @@ class Warehouse(models.Model):
 
 
 class Membership(models.Model):
-    class Role(models.TextChoices):
-        ADMIN = "admin", "Verwalten"
-        MEMBER = "member", "Buchen"
-        VIEWER = "viewer", "Nur ansehen"
+    """Direkter Zugang zu einem Lager, unabhängig vom Team."""
+
+    Role = Role
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
     warehouse = models.ForeignKey(Warehouse, on_delete=models.CASCADE, related_name="memberships")
@@ -62,12 +103,19 @@ class Membership(models.Model):
 
 
 class Invite(models.Model):
-    """Einladung in ein Lager. Gilt einmal, gespeichert wird nur der Hash des Codes."""
+    """Einladung in ein Lager oder ein Team. Gilt einmal, gespeichert wird nur der Hash des Codes."""
 
-    warehouse = models.ForeignKey(Warehouse, on_delete=models.CASCADE, related_name="invites")
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.CASCADE, null=True, blank=True, related_name="invites")
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, null=True, blank=True, related_name="invites")
     role = models.CharField(max_length=10, choices=Membership.Role.choices, default=Membership.Role.MEMBER)
     digest = models.CharField(max_length=64, unique=True)
     expires_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=models.Q(warehouse__isnull=True, team__isnull=False) | models.Q(warehouse__isnull=False, team__isnull=True),
+            name="invite_one_target",
+        )]
 
     @classmethod
     def find(cls, digest):

@@ -11,7 +11,7 @@ export type User = {
 }
 export type CustomField = { key: string; label: string; type: 'text' | 'number' | 'date' }
 export type Warehouse = {
-  id: number; name: string; mode: Mode; role: Role
+  id: number; name: string; mode: Mode; role: Role; team: number | null; team_name: string
   use_places: boolean; use_labels: boolean; use_recipients: boolean; use_history: boolean
   number_prefix: string; number_digits: number; warranty_days: number
   categories: string[]; custom_fields: CustomField[]

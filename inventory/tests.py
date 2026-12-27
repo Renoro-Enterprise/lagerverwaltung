@@ -12,7 +12,7 @@ from PIL import Image
 
 from accounts.models import AppToken, User
 
-from .models import Article, Booking, Device, Location, Membership, Photo, Recipient, Warehouse
+from .models import Article, Booking, Device, Location, Membership, Photo, Recipient, Team, TeamMember, Warehouse
 
 
 def photo(size=(2000, 1000)):
@@ -317,6 +317,105 @@ class SeparationTests(Api):
     @override_settings(MAX_WAREHOUSES=1)
     def test_number_of_warehouses_is_limited(self):
         self.assertEqual(self.post("/warehouses", name="Zwei", mode="home").status_code, 400)
+
+
+class TeamTests(Api):
+    def setUp(self):
+        super().setUp()
+        self.other, self.foreign = self.someone("fremd")
+        self.team = self.post("/teams", name="IT").json()["id"]
+
+    def join(self, role="member"):
+        code = self.post(f"/teams/{self.team}/invite", role=role).json()["code"]
+        self.sign_in(self.other)
+        return self.post("/warehouses/join", code=code)
+
+    def share(self):
+        answer = self.patch(f"/warehouses/{self.warehouse.pk}", team=self.team)
+        self.assertEqual(answer.status_code, 200, answer.content)
+
+    def test_everyone_in_the_team_gets_into_its_warehouses(self):
+        self.share()
+        self.post("articles", name="Kabel", kind="material")
+        self.sign_in(self.other)
+        self.assertEqual(self.get("articles").status_code, 404)
+        self.sign_in(self.user)
+        self.assertEqual(self.join().json(), {"id": self.warehouse.pk, "name": "IT", "team": self.team})
+        self.assertEqual(self.get("articles").json()["count"], 1)
+        self.assertEqual(self.post("articles", name="Monitor").status_code, 201)
+        self.assertEqual(self.patch(f"/warehouses/{self.warehouse.pk}", name="x").status_code, 403)
+        self.assertEqual({w["name"]: w["role"] for w in self.get("/warehouses").json()}, {"Lager fremd": "admin", "Lager techniker": "member"})
+        team = self.get("/teams").json()[0]
+        self.assertEqual((team["role"], len(team["members"]), team["warehouses"][0]["name"]), ("member", 2, "Lager techniker"))
+        self.rejected(self.post("leave"), "__all__", "Team")
+        self.assertEqual(self.post(f"/teams/{self.team}/leave").status_code, 204)
+        self.assertEqual(self.get("articles").status_code, 404)
+        self.assertEqual(self.get("/teams").json(), [])
+
+    def test_viewers_only_look_and_the_better_right_wins(self):
+        self.share()
+        self.join("viewer")
+        self.assertEqual(self.get("articles").status_code, 200)
+        self.assertEqual(self.post("articles", name="x").status_code, 403)
+        self.rejected(self.patch(f"/warehouses/{self.foreign.pk}", team=self.team), "team")
+        Membership.objects.create(user=self.other, warehouse=self.warehouse, role="member")
+        self.assertEqual(self.post("articles", name="x").status_code, 201)
+
+    def test_foreign_team_does_not_exist(self):
+        self.sign_in(self.other)
+        self.assertEqual(self.get("/teams").json(), [])
+        for method, path in (("get", ""), ("patch", ""), ("delete", ""), ("post", "/invite"), ("post", "/leave"), ("get", "/activity"), ("delete", "/members/1")):
+            self.assertEqual(self.call(method, f"/teams/{self.team}{path}").status_code, 404, path)
+        self.rejected(self.patch(f"/warehouses/{self.foreign.pk}", team=self.team), "team")
+        self.rejected(self.post("/warehouses", name="Neu", mode="home", team=self.team), "team")
+
+    def test_members_cannot_manage_the_team(self):
+        self.join()
+        own = TeamMember.objects.get(user=self.other)
+        for method, path in (("patch", ""), ("delete", ""), ("post", "/invite"), ("patch", f"/members/{own.pk}"), ("delete", f"/members/{own.pk}")):
+            self.assertEqual(self.call(method, f"/teams/{self.team}{path}", {"role": "admin", "name": "x"}).status_code, 403, path)
+
+    def test_somebody_always_manages_the_team(self):
+        self.join()
+        self.sign_in(self.user)
+        me, member = TeamMember.objects.get(user=self.user), TeamMember.objects.get(user=self.other)
+        self.assertEqual(self.patch(f"/teams/{self.team}/members/{me.pk}", role="viewer").status_code, 400)
+        self.assertEqual(self.call("delete", f"/teams/{self.team}/members/{me.pk}").status_code, 400)
+        self.assertEqual(self.post(f"/teams/{self.team}/leave").status_code, 400)
+        self.assertEqual(self.patch(f"/teams/{self.team}/members/{member.pk}", role="admin").status_code, 200)
+        self.assertEqual(self.post(f"/teams/{self.team}/leave").status_code, 204)
+
+    def test_a_warehouse_is_never_left_alone(self):
+        self.share()
+        self.join("admin")
+        Membership.objects.filter(warehouse=self.warehouse).delete()
+        self.assertEqual(self.patch(f"/warehouses/{self.warehouse.pk}", team=None).status_code, 200)
+        self.assertEqual(Membership.objects.get(warehouse=self.warehouse).user, self.other)
+        self.assertEqual(self.patch(f"/warehouses/{self.warehouse.pk}", team=self.team).status_code, 200)
+        Membership.objects.filter(warehouse=self.warehouse).delete()
+        self.assertEqual(self.call("delete", f"/teams/{self.team}").status_code, 204)
+        self.assertEqual(Membership.objects.get(warehouse=self.warehouse).role, "admin")
+        self.assertFalse(Team.objects.exists())
+
+    def test_deleting_the_account(self):
+        self.share()
+        self.join()
+        self.sign_in(self.user)
+        self.assertEqual(self.call("delete", "/auth/me", {"password": "x"}).status_code, 400)
+        TeamMember.objects.filter(user=self.other).update(role="admin")
+        self.assertEqual(self.call("delete", "/auth/me", {"password": "x"}).status_code, 204)
+        self.assertTrue(Warehouse.objects.filter(pk=self.warehouse.pk).exists())
+        self.sign_in(self.other)
+        self.assertEqual(self.call("delete", "/auth/me", {"password": "x"}).status_code, 204)
+        self.assertFalse(Warehouse.objects.exists() or Team.objects.exists())
+
+    def test_activity_shows_only_the_team(self):
+        self.share()
+        place = self.post("locations", name="Raum").json()["id"]
+        self.post("articles", name="Kabel", kind="material", quantity=3, location=place)
+        self.call("post", "locations", {"name": "Fremd"}, self.foreign)
+        lines = self.get(f"/teams/{self.team}/activity").json()
+        self.assertEqual([(b["article_name"], b["warehouse_name"], b["username"]) for b in lines], [("Kabel", "Lager techniker", "techniker")])
 
 
 class HomeTests(Api):
