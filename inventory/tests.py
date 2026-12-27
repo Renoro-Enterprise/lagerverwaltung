@@ -573,9 +573,15 @@ class Identify(Api):
         self.rejected(self.post("articles", name="A", specs=[{"label": "x" * 41, "value": "1"}]), "specs")
         self.rejected(self.post("articles", name="A", specs=[{"label": "a", "value": "1"}] * 21), "specs")
 
+    def test_unsure_words_are_dropped(self):
+        head = "level\tpage\tblock\tpar\tline\tword\tleft\ttop\twidth\theight\tconf\ttext\n"
+        row = "5\t1\t1\t1\t{}\t1\t0\t0\t9\t9\t{}\t{}\n"
+        table = head + "4\t1\t1\t1\t1\t0\t0\t0\t9\t9\t-1\t\n" + row.format(1, 96, "WD10EZEX") + row.format(2, 31, "LL-CWN-A999C")
+        self.assertEqual(identify.words_of(table), ("WD10EZEX", 768, 96))
+
     @skipUnless(shutil.which("tesseract"), "Texterkennung ist hier nicht installiert")
     def test_real_labels_are_read(self):
         image = Image.new("RGB", (1600, 900), "white")
         ImageDraw.Draw(image).multiline_text((120, 150), LABEL, fill="black", font=ImageFont.load_default(72), spacing=40)
-        for angle in (0, 90):
+        for angle in (0, 90, 180, 270):
             self.assertEqual(identify.codes(identify.ocr(image.rotate(angle, expand=True)))[:1], ["M378A1K43CB2-CTD"], angle)

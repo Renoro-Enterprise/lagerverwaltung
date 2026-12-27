@@ -109,25 +109,40 @@ def available():
     return shutil.which("tesseract") is not None
 
 
+def words_of(table):
+    """Aus der Tabelle von Tesseract werden Text, Punkte für die Lesbarkeit und die mittlere Sicherheit."""
+    lines, letters, points = {}, 0, 0
+    for row in table.splitlines()[1:]:
+        cells = row.split("\t")
+        if len(cells) != 12 or not cells[11].strip() or float(cells[10]) < 50:
+            continue  # unsichere Wörter sind meist Kratzer, Logos oder Schrift auf dem Kopf
+        lines.setdefault(tuple(cells[1:5]), []).append(cells[11])
+        letters += len(cells[11])
+        points += len(cells[11]) * float(cells[10])
+    return "\n".join(" ".join(words) for words in lines.values()), points, points / letters if letters else 0
+
+
 def ocr(image):
-    """Text auf dem Bild. Ein Etikett kann quer liegen, deshalb wird bei Bedarf gedreht."""
+    """Text auf dem Bild. Ein Etikett kann quer liegen, dann zählt die Drehung, die sich am besten liest."""
     grey = ImageOps.autocontrast(ImageOps.grayscale(image))
-    seen = []
+    best, most = "", 0
     for angle in (0, 90, 270, 180):
         out = io.BytesIO()
         (grey.rotate(angle, expand=True) if angle else grey).save(out, "PNG", compress_level=1)
         try:
-            text = subprocess.run(
-                ["tesseract", "stdin", "stdout", "--psm", "11", "-l", "eng"], input=out.getvalue(),
+            table = subprocess.run(
+                ["tesseract", "stdin", "stdout", "--psm", "11", "-l", "eng", "tsv"], input=out.getvalue(),
                 capture_output=True, timeout=20, check=True, env={"OMP_THREAD_LIMIT": "1", "PATH": "/usr/bin:/bin"},
             ).stdout.decode("utf-8", "replace")
         except (OSError, subprocess.SubprocessError) as error:
             log.warning("Texterkennung fehlgeschlagen: %s", type(error).__name__)
             break
-        if codes(text):
-            return text
-        seen.append(text)
-    return max(seen, key=len, default="")
+        text, points, sure = words_of(table)
+        if points > most:
+            best, most = text, points
+        if sure > 85 and codes(text):
+            break
+    return best
 
 
 def barcode(image):
