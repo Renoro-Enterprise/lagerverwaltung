@@ -1,0 +1,50 @@
+{% extends "website/base.html" %}
+{% block title %}Doku – Renoro Lagerungssystem{% endblock %}
+{% block body %}reading{% endblock %}
+{% block main %}
+<nav class="toc" aria-label="Inhalt">
+  <a href="#start">Erste Schritte</a><a href="#verbinden">Geräte verbinden</a><a href="#zuhause">Zuhause</a><a href="#firma">Firma</a><a href="#zusammen">Zusammen nutzen</a><a href="#einstellen">Einstellen</a><a href="#konto">Konto und Passwort</a><a href="#server">Eigener Server</a>
+</nav>
+<div class="text">
+<h1>Doku</h1>
+
+<h2 id="start">Erste Schritte</h2>
+<ol>
+  <li><a href="/registrieren/">Registriere dich</a> und schreib dir den Wiederherstellungscode auf.</li>
+  <li>Lade die App für <a href="{{ releases }}/Lagerverwaltung-Setup.exe">Windows</a> oder <a href="{{ releases }}/Lagerverwaltung.apk">Android</a> und melde dich an.</li>
+  <li>Wähle, was du lagern möchtest: Firma, Zuhause mit Räumen oder Zuhause als einfache Liste. Du kannst mehrere Lager anlegen und oben links zwischen ihnen wechseln.</li>
+</ol>
+
+<h2 id="verbinden">Geräte verbinden</h2>
+<ol>
+  <li>Öffne in der angemeldeten App <b>Einstellungen</b>, <b>Geräte</b>, <b>Weiteres Gerät verbinden</b>.</li>
+  <li>Tippe auf dem anderen Gerät auf <b>Mit Code verbinden</b> und scanne den QR-Code. Ohne Kamera tippst du den Code darunter ein.</li>
+</ol>
+<p>Der Code gilt fünf Minuten und nur einmal. Unter <b>Geräte</b> siehst du alle verbundenen Apps und kannst jede trennen.</p>
+
+<h2 id="zuhause">Zuhause</h2>
+<p><b>Viel auf einmal eintragen:</b> Öffne die Kamera, fotografiere ein Ding nach dem anderen und gib danach die Namen ein. Mit <b>Ort für alle</b> landet alles gleich im richtigen Raum. Am PC nimmst du <b>Bilder auswählen</b>.</p>
+<p><b>Anzahl ändern:</b> Im Eintrag auf Plus oder Minus tippen.</p>
+<p><b>Verleihen:</b> Im Eintrag auf <b>Verleihen</b> tippen und den Namen eingeben. Unter <b>Verliehen</b> steht, was noch zurückkommen muss.</p>
+
+<h2 id="firma">Firma</h2>
+<p><b>Orte:</b> Ein Ort kann in einem anderen liegen, zum Beispiel Standort, Raum, Regal, Fach, Kiste. Beim Anlegen erzeugt <b>Wie viele davon</b> gleich mehrere nummerierte Fächer.</p>
+<p><b>Geräte und Material:</b> Geräte haben eine Inventarnummer und werden einzeln gebucht. Bei Material zählt nur die Menge.</p>
+<p><b>Buchen:</b> Ausgeben, Zurücknehmen und Umlagern stehen direkt am Gerät. Buchungen lassen sich nicht löschen. Einen Fehler behebst du mit einer Korrektur.</p>
+<p><b>Etiketten:</b> Geräte in der Liste ankreuzen und in der Windows-App drucken, auf Rolle mit 62 × 29 mm oder auf A4-Bogen mit 70 × 35 mm. Danach findet die Handy-App das Gerät per Kamera, die Windows-App mit einem USB-Handscanner.</p>
+
+<h2 id="zusammen">Zusammen nutzen</h2>
+<p>Unter <b>Einstellungen</b>, <b>Mitglieder</b> erzeugst du einen Einladungscode. Die andere Person wählt <b>Neues Lager</b> und gibt ihn ein. Du bestimmst, ob sie verwalten, buchen oder nur ansehen darf.</p>
+
+<h2 id="einstellen">Einstellen</h2>
+<p><b>Aussehen</b> gilt nur für das eine Gerät: hell oder dunkel, Akzentfarbe, Abstände, Schriftgröße und Startseite.</p>
+<p><b>Dieses Lager</b> gilt für alle Mitglieder: Bereiche ein- und ausblenden, Kategorien, eigene Felder, Aufbau der Inventarnummern und der Garantie-Hinweis.</p>
+
+<h2 id="konto">Konto und Passwort</h2>
+<p>Wir fragen nicht nach deiner E-Mail-Adresse. Deshalb kann dir auch niemand ein neues Passwort schicken. Hast du es vergessen, vergibst du mit dem Wiederherstellungscode ein neues. Ohne Code und ohne eine angemeldete App ist das Konto verloren.</p>
+<p>Einen zweiten Faktor schaltest du unter <b>Konto</b> ein. Dort löschst du auch dein Konto mit allen Daten.</p>
+
+<h2 id="server">Eigener Server</h2>
+<p>Du brauchst einen Rechner mit Docker und eine Adresse mit HTTPS. Die <a href="https://github.com/Renoro-Enterprise/lagerverwaltung#eigenen-server-betreiben">Anleitung auf GitHub</a> führt dich durch die Einrichtung. In der App trägst du bei der Anmeldung unter <b>Eigener Server</b> deine Adresse ein. Updates der App kommen trotzdem automatisch.</p>
+</div>
+{% endblock %}

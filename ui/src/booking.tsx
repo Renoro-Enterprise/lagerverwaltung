@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { api, Article, changed, Device, Kind, KIND, Status, useApi } from './api'
-import { Choice, Dialog, Field, Form, newPlace, Pick, placeText, Tabs, toast } from './ui'
+import { useWarehouse } from './prefs'
+import { Choice, Dialog, Field, Form, Pick, PlacePick, Tabs, toast } from './ui'
 
-const newPerson = (name: string) => ({ name, kind: 'employee' })
-const personText = (r: any) => r.name
+function PersonPick(props: { label: string; value: Choice | null; onChange(v: Choice | null): void; error?: string }) {
+  const kind = useWarehouse().mode === 'home' ? 'person' : 'employee'
+  return <Pick {...props} path="~/recipients/" text={(r) => r.name} create={(name) => api('POST', '~/recipients/', { name, kind })} />
+}
 
 export function DeviceBooking({ device, kind, onClose }: { device: Device; kind: Kind; onClose(): void }) {
   const [target, setTarget] = useState<Choice | null>(null)
@@ -18,7 +21,7 @@ export function DeviceBooking({ device, kind, onClose }: { device: Device; kind:
   return (
     <Dialog title={`${KIND[kind]}: ${device.inventory_number}`} onClose={onClose}>
       <Form action={`${KIND[kind]} buchen`} onSubmit={async () => {
-        await api('POST', '/bookings/', {
+        await api('POST', '~/bookings/', {
           kind, device: device.id, note, ...(asksStatus && { status }),
           ...(asksPlace && target && { target: target.id }), ...(kind === 'issue' && { recipient: recipient?.id }),
         })
@@ -27,11 +30,9 @@ export function DeviceBooking({ device, kind, onClose }: { device: Device; kind:
         {(errors) => (
           <>
             {errors.device && <p className="note bad">{errors.device}</p>}
-            {kind === 'issue' && <Pick label="Empfänger" path="/recipients/" text={personText} create={newPerson}
-              value={recipient} onChange={setRecipient} error={errors.recipient} />}
+            {kind === 'issue' && <PersonPick label="Empfänger" value={recipient} onChange={setRecipient} error={errors.recipient} />}
             {asksStatus && <Field label="Zustand" error={errors.status}><Tabs label="Zustand" value={status} options={states} onChange={setStatus} /></Field>}
-            {asksPlace && <Pick label={kind === 'correction' ? 'Lagerplatz (leer lassen, wenn unverändert)' : 'Lagerplatz'}
-              path="/locations/" text={placeText} create={newPlace} value={target} onChange={setTarget} error={errors.target} />}
+            {asksPlace && <PlacePick label={kind === 'correction' ? 'Ort (leer lassen, wenn unverändert)' : 'Ort'} value={target} onChange={setTarget} error={errors.target} />}
             <Field label="Notiz" error={errors.note}><input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></Field>
           </>
         )}
@@ -41,7 +42,7 @@ export function DeviceBooking({ device, kind, onClose }: { device: Device; kind:
 }
 
 export function MaterialBooking({ article, kind, onClose }: { article: Article; kind: Kind; onClose(): void }) {
-  const { data } = useApi<Article>(`/articles/${article.id}/`)
+  const { data } = useApi<Article>(`~/articles/${article.id}/`)
   const places = data?.places ?? []
   const [quantity, setQuantity] = useState('1')
   const [source, setSource] = useState('')
@@ -55,7 +56,7 @@ export function MaterialBooking({ article, kind, onClose }: { article: Article; 
   return (
     <Dialog title={`${KIND[kind]}: ${article.name}`} onClose={onClose}>
       <Form action={`${KIND[kind]} buchen`} onSubmit={async () => {
-        await api('POST', '/bookings/', {
+        await api('POST', '~/bookings/', {
           kind, article: article.id, quantity: Number(quantity) || 0, note,
           ...(takes && from && { source: Number(from) }), ...(puts && target && { target: target.id }),
           ...((kind === 'issue' || kind === 'return') && recipient && { recipient: recipient.id }),
@@ -71,15 +72,40 @@ export function MaterialBooking({ article, kind, onClose }: { article: Article; 
             </Field>
             {takes && <Field label="Von" error={errors.source || (kind === 'correction' ? errors.target : '')}>
               <select value={from} onChange={(e) => setSource(e.target.value)}>
-                <option value="">{places.length ? 'Lagerplatz wählen' : 'Kein Bestand vorhanden'}</option>
+                <option value="">{places.length ? 'Ort wählen' : 'Kein Bestand vorhanden'}</option>
                 {places.map((p) => <option key={p.location} value={p.location}>{p.label} ({p.quantity} Stück)</option>)}
               </select>
             </Field>}
-            {puts && <Pick label={kind === 'move' ? 'Nach' : 'Lagerplatz'} path="/locations/" text={placeText} create={newPlace}
-              value={target} onChange={setTarget} error={errors.target} />}
-            {(kind === 'issue' || kind === 'return') && <Pick label={kind === 'issue' ? 'Empfänger' : 'Zurück von'} path="/recipients/"
-              text={personText} create={newPerson} value={recipient} onChange={setRecipient} error={errors.recipient} />}
+            {puts && <PlacePick label={kind === 'move' ? 'Nach' : 'Ort'} value={target} onChange={setTarget} error={errors.target} />}
+            {(kind === 'issue' || kind === 'return') && <PersonPick label={kind === 'issue' ? 'Empfänger' : 'Zurück von'} value={recipient} onChange={setRecipient} error={errors.recipient} />}
             <Field label="Notiz" error={errors.note}><input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></Field>
+          </>
+        )}
+      </Form>
+    </Dialog>
+  )
+}
+
+/** Zuhause: verleihen und zurückbekommen, ohne Buchungssprache. */
+export function LendDialog({ article, back, onClose }: { article: Article; back?: Article['lent'][number]; onClose(): void }) {
+  const [person, setPerson] = useState<Choice | null>(back ? { id: back.recipient, label: back.name } : null)
+  const [quantity, setQuantity] = useState(String(back?.quantity ?? 1))
+  const place = article.places[0]?.location
+  return (
+    <Dialog title={back ? `Zurück von ${back.name}` : `${article.name} verleihen`} onClose={onClose}>
+      <Form action={back ? 'Ist wieder da' : 'Verleihen'} onSubmit={async () => {
+        await api('POST', '~/bookings/', {
+          kind: back ? 'return' : 'issue', article: article.id, quantity: Number(quantity) || 0, recipient: person?.id,
+          ...(place && (back ? { target: place } : { source: place })),
+        })
+        toast(back ? 'Ist wieder da' : `Verliehen an ${person?.label}`); changed(); onClose()
+      }}>
+        {(errors) => (
+          <>
+            {!back && <PersonPick label="An wen" value={person} onChange={setPerson} error={errors.recipient} />}
+            {(back ? back.quantity : article.stock) > 1 && <Field label="Wie viele" error={errors.quantity}>
+              <input type="number" inputMode="numeric" min="1" max={back ? back.quantity : article.stock} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+            </Field>}
           </>
         )}
       </Form>

@@ -18,7 +18,7 @@ export function Labels() {
     (async () => {
       const server = await getServer()
       setLabels(await Promise.all(ids.split(',').filter(Boolean).slice(0, 240).map(async (id) => {
-        const device = await api<Device>('GET', `/devices/${id}/`)
+        const device = await api<Device>('GET', `~/devices/${id}/`)
         const qr = await QRCode.toString(`${server}/d/${encodeURIComponent(device.inventory_number)}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' })
         return { device, qr: `data:image/svg+xml;utf8,${encodeURIComponent(qr)}` }
       })))

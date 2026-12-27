@@ -1,11 +1,11 @@
 import { LucideIcon, Search, X } from 'lucide-react'
 import { FormEvent, ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'wouter'
-import { api, ApiError, Errors, Page, query, Status, STATUS, useApi } from './api'
+import { ApiError, Errors, loadPhoto, makePlace, Page, query, Status, STATUS, useApi } from './api'
 
 export const Icon = ({ of: Of }: { of: LucideIcon }) => <Of size={18} strokeWidth={1.5} aria-hidden />
 
-/** Das Etikett: so steht jede Inventarnummer überall in der App, wie auf dem Gerät selbst. */
+/** Ein Stück Klebeband: So stehen Nummern und Orte überall in der App, wie im echten Lager. */
 export const Tape = ({ children, big }: { children: ReactNode; big?: boolean }) => (
   <span className={big ? 'tape big' : 'tape'}>{children}</span>
 )
@@ -49,7 +49,7 @@ export function Tabs<T extends string>({ value, options, onChange, label }: {
   )
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+export function Dialog({ title, onClose, children, wide }: { title: string; onClose(): void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current!
@@ -60,7 +60,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
     return () => dialog.close()
   }, [])
   return (
-    <dialog ref={ref} tabIndex={-1} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }}
+    <dialog ref={ref} className={wide ? 'wide' : undefined} tabIndex={-1} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }}
       onMouseDown={(e) => e.target === ref.current && onClose()}>
       <div className="sheet">
         <header>
@@ -123,7 +123,7 @@ export type Choice = { id: number; label: string }
 /** Auswahl mit Suche. Mit "create" kann man Fehlendes gleich anlegen. */
 export function Pick({ label, path, text, value, onChange, error, params = {}, create }: {
   label: string; path: string; text(item: any): string; value: Choice | null; onChange(v: Choice | null): void
-  error?: string; params?: Record<string, string>; create?: (name: string) => object
+  error?: string; params?: Record<string, string>; create?: (name: string) => Promise<any>
 }) {
   const [typed, setTyped] = useState('')
   const [open, setOpen] = useState(false)
@@ -141,7 +141,7 @@ export function Pick({ label, path, text, value, onChange, error, params = {}, c
     if (index < items.length) onChange(items[index])
     else if (canCreate) {
       try {
-        const made = await api('POST', path, create!(name))
+        const made = await create!(name)
         onChange({ id: made.id, label: text(made) })
       } catch (e) { setFailed((e as Error).message); return }
     } else return
@@ -180,11 +180,45 @@ export function Pick({ label, path, text, value, onChange, error, params = {}, c
   )
 }
 
-export const placeText = (p: any) => p.label
-/** "Lager / A / 1" wird zu Raum, Regal und Fach. */
-export const newPlace = (name: string) => {
-  const [room, shelf = '', ...rest] = name.split('/').map((s) => s.trim())
-  return { room, shelf, compartment: rest.join(' / ') }
+/** Ort auswählen oder neu anlegen. Mit Schrägstrichen entstehen mehrere Ebenen auf einmal. */
+export const PlacePick = (props: { label: string; value: Choice | null; onChange(v: Choice | null): void; error?: string }) => (
+  <Pick {...props} path="~/locations/" text={(p) => p.label} create={makePlace} />
+)
+
+export function Photo({ id, size = 'thumb', alt = '' }: { id: number; size?: 'thumb' | 'full'; alt?: string }) {
+  const [url, setUrl] = useState('')
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    let alive = true
+    setUrl('')
+    // Erst laden, wenn das Bild fast zu sehen ist.
+    const watch = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      watch.disconnect()
+      loadPhoto(id, size).then((u) => alive && setUrl(u), () => {})
+    }, { rootMargin: '300px' })
+    watch.observe(box.current!)
+    return () => { alive = false; watch.disconnect() }
+  }, [id, size])
+  return <span ref={box} className="photo">{url && <img src={url} alt={alt} />}</span>
+}
+
+export function Switch({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange(v: boolean): void; disabled?: boolean }) {
+  return (
+    <label className="switch">
+      <span>{label}{hint && <small>{hint}</small>}</span>
+      <input type="checkbox" role="switch" checked={value} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  )
+}
+
+/** Eigene Felder, die der Verwalter des Lagers angelegt hat. */
+export function ExtraFields({ fields, value, onChange }: { fields: { key: string; label: string; type: string }[]; value: Record<string, string>; onChange(v: Record<string, string>): void }) {
+  return fields.map((f) => (
+    <Field key={f.key} label={f.label}>
+      <input type={f.type} value={value[f.key] ?? ''} maxLength={500} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })} />
+    </Field>
+  ))
 }
 
 let show: (text: string) => void = () => {}

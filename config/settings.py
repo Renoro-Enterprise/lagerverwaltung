@@ -76,6 +76,7 @@ OTP_TOTP_ISSUER = "Renoro Lager"
 # Nach 5 Fehlversuchen ist die IP-Adresse 15 Minuten gesperrt.
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=15)
+AXES_DISABLE_ACCESS_LOG = True  # erfolgreiche Anmeldungen merken wir uns nicht
 AXES_LOCKOUT_PARAMETERS = ["ip_address"]
 AXES_CLIENT_IP_CALLABLE = "accounts.ip.client_ip"
 AXES_LOCKOUT_CALLABLE = "accounts.api.locked_response"

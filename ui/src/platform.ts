@@ -2,16 +2,12 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 
 declare const __APP_VERSION__: string
 export const VERSION = __APP_VERSION__
-export const RELEASES = 'https://github.com/Renoro-Enterprise/lagerverwaltung/releases/latest/download'
 export const DEFAULT_SERVER = 'https://lager.renoro.de'
 
 export type Reply = { status: number; data: any }
 
 export const isApp = isTauri()
 export const isAndroid = isApp && /android/i.test(navigator.userAgent)
-
-const cookie = (name: string) =>
-  document.cookie.split('; ').find((c) => c.startsWith(name + '='))?.slice(name.length + 1) ?? ''
 
 export const getServer = async () => (isApp ? invoke<string>('get_server') : location.origin)
 
@@ -23,23 +19,32 @@ export function checkServer(text: string) {
   return url.origin
 }
 
-export const setServer = (url: string) => invoke<void>('set_server', { url })
+export const setServer = async (url: string) => { if (isApp) await invoke<void>('set_server', { url }) }
 export const checkUpdate = () => invoke<string | null>('check_update')
 export const installUpdate = () => invoke<void>('install_update')
 export const toggleFullscreen = () => invoke<void>('fullscreen')
 export const quit = () => invoke<void>('quit')
 
-export async function send(method: string, path: string, body?: unknown): Promise<Reply> {
-  // In den Apps hält der Rust-Teil das Token, diese Seite sieht es nie.
-  if (isApp) return invoke<Reply>('request', { method, path, body: body ?? (method === 'GET' ? null : {}) })
+export const deviceName = isAndroid ? 'Android-App' : 'Windows-App'
 
+export async function send(method: string, path: string, body?: unknown): Promise<Reply> {
+  // Der Rust-Teil hält das Token, diese Seite sieht es nie.
+  if (isApp) return invoke<Reply>('request', { method, path, body: body ?? (method === 'GET' ? null : {}) })
+  if (import.meta.env.DEV) return develop(method, path, body)
+  throw new Error('Diese Oberfläche läuft nur in der App.')
+}
+
+/** Nur für "npm run dev": derselbe Ablauf im Browser. Fehlt in der fertigen App. */
+async function develop(method: string, path: string, body?: unknown): Promise<Reply> {
+  const token = sessionStorage.getItem('token')
   const reply = await fetch('/api' + path, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': cookie('csrftoken') },
+    method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const text = await reply.text()
   let data = null
   try { data = text ? JSON.parse(text) : null } catch { /* Fehlerseite statt JSON */ }
+  if (data?.token) { sessionStorage.setItem('token', data.token); delete data.token }
+  if (path === '/auth/logout/' || (path === '/auth/me/' && reply.status === 204) || (reply.status === 401 && token)) sessionStorage.removeItem('token')
   return { status: reply.status, data }
 }

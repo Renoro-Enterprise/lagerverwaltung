@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'wouter'
-import { Booking, Kind, KIND, moment, Page, query, STATUS, useApi } from '../api'
+import { Booking, HOME_KIND, Kind, KIND, moment, Page, query, STATUS, useApi } from '../api'
+import { useWarehouse } from '../prefs'
 import { Head, Note, Tabs, Tape } from '../ui'
 
 function where(b: Booking) {
@@ -14,6 +15,7 @@ function where(b: Booking) {
 }
 
 export function Bookings({ items, single }: { items: Booking[]; single?: boolean }) {
+  const kinds = useWarehouse().mode === 'home' ? HOME_KIND : KIND
   return (
     <ol className="bookings">
       {items.map((b) => (
@@ -21,7 +23,7 @@ export function Bookings({ items, single }: { items: Booking[]; single?: boolean
           <time dateTime={b.created_at}>{moment(b.created_at)}</time>
           <div>
             <p>
-              <b>{KIND[b.kind]}</b>{' '}
+              <b>{kinds[b.kind]}</b>{' '}
               {!single && (b.device
                 ? <Link href={`/geraete/${b.device}`}><Tape>{b.inventory_number}</Tape> {b.article_name}</Link>
                 : <Link href={`/artikel/${b.article}`}>{b.quantity} × {b.article_name}</Link>)}
@@ -37,7 +39,7 @@ export function Bookings({ items, single }: { items: Booking[]; single?: boolean
 
 export function BookingList({ params }: { params: Record<string, string | number> }) {
   const [size, setSize] = useState(20)
-  const { data, error } = useApi<Page<Booking>>(`/bookings/${query({ ...params, size })}`)
+  const { data, error } = useApi<Page<Booking>>(`~/bookings/${query({ ...params, size })}`)
   if (!data) return error ? <Note bad>{error}</Note> : null
   if (!data.count) return <Note>Noch keine Buchungen</Note>
   return (
@@ -49,11 +51,12 @@ export function BookingList({ params }: { params: Record<string, string | number
 }
 
 export function History() {
+  const home = useWarehouse().mode === 'home'
   const [kind, setKind] = useState<Kind | ''>('')
   return (
     <>
-      <Head title="Buchungen" />
-      <div className="tools"><Tabs label="Art" value={kind} onChange={setKind} options={[['', 'Alle'], ...(Object.entries(KIND) as [Kind, string][])]} /></div>
+      <Head title={home ? 'Verlauf' : 'Buchungen'} />
+      <div className="tools"><Tabs label="Art" value={kind} onChange={setKind} options={[['', 'Alle'], ...(Object.entries(home ? HOME_KIND : KIND) as [Kind, string][])]} /></div>
       <BookingList key={kind} params={{ kind }} />
     </>
   )

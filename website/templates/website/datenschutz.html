@@ -1,0 +1,24 @@
+{% extends "website/base.html" %}
+{% block title %}Datenschutz – Renoro Lagerungssystem{% endblock %}
+{% block body %}reading{% endblock %}
+{% block main %}<div class="text">
+<h1>Datenschutz</h1>
+<h2>Verantwortlich</h2>
+<p class="lines">{{ legal.name|default:"[Name fehlt noch]" }}
+{{ legal.address|default:"[Anschrift fehlt noch]" }}
+{{ legal.email|default:"[E-Mail-Adresse fehlt noch]" }}</p>
+<h2>Diese Website</h2>
+<p>Die Website setzt keine Cookies, zählt keine Besucher und lädt nichts von fremden Anbietern nach. Aufrufe laufen über Cloudflare, das uns vor Angriffen schützt und dafür deine IP-Adresse verarbeitet. Rechtsgrundlage ist unser Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO).</p>
+<h2>Dein Konto</h2>
+<p>Wir speichern deinen Benutzernamen und dein Passwort als Hash, aus dem es sich nicht zurückrechnen lässt, dazu die Namen deiner verbundenen Apps und wann sie zuletzt aktiv waren. Eine E-Mail-Adresse brauchen wir nicht. Rechtsgrundlage ist der Nutzungsvertrag (Art. 6 Abs. 1 lit. b DSGVO).</p>
+<h2>Dein Lager</h2>
+<p>Wir speichern, was du einträgst: Gegenstände, Orte, Fotos, Empfänger und Buchungen. Sehen können das du und die Personen, die du in dein Lager einlädst. Aus Fotos entfernen wir beim Hochladen versteckte Angaben wie den Aufnahmeort. Trägst du andere Personen ein, bist du dafür verantwortlich, dass du das darfst.</p>
+<h2>Fehlgeschlagene Anmeldungen</h2>
+<p>Bei falschen Passwörtern speichern wir IP-Adresse, Benutzernamen und Browserkennung bis zu 30 Tage, um Angriffe abzuwehren (Art. 6 Abs. 1 lit. f DSGVO).</p>
+<h2>Updates der Apps</h2>
+<p>Die Apps fragen bei GitHub nach neuen Versionen. GitHub sieht dabei deine IP-Adresse, aber keine Lagerdaten.</p>
+<h2>Löschen</h2>
+<p>Dein Konto löschst du in der App unter Einstellungen, Konto. Damit verschwinden auch alle Lager, in denen du allein bist. In geteilten Lagern bleiben deine Buchungen ohne deinen Namen stehen.</p>
+<h2>Deine Rechte</h2>
+<p>Du kannst Auskunft, Berichtigung, Löschung, Einschränkung und Übertragung deiner Daten verlangen und der Verarbeitung widersprechen. Schreib uns dafür eine E-Mail. Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren.</p>
+</div>{% endblock %}

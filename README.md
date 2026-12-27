@@ -1,42 +1,42 @@
-# Lagerverwaltung
+# Renoro Lagerungssystem
 
-Geräte und Verbrauchsmaterial für IT-Unternehmen: im Browser, unter Windows und auf Android. Der Quellcode ist offen, den Server kannst du selbst betreiben.
+Lagersystem für Firma und Zuhause, mit Apps für Windows und Android. Der Quellcode ist offen, den Server kannst du selbst betreiben.
 
-> **Privat kostenlos, Firmen brauchen eine Lizenz.** Wer die Software verändert und weitergibt, muss seinen Quellcode offenlegen. Geld verdienen darf damit niemand ohne unsere Erlaubnis. Es gilt die [Renoro Community-Lizenz](LICENSE.md), Lizenzen für Firmen gibt es über [renoro.de](https://www.renoro.de).
+> **Privat kostenlos, Firmen brauchen eine Lizenz.** Wer die Software verändert und weitergibt, muss seinen Quellcode offenlegen. Geld verdienen darf damit niemand ohne unsere Erlaubnis. Es gilt die [Renoro Community-Lizenz](LICENSE.md), mehr dazu unter [lager.renoro.de/lizenzen](https://lager.renoro.de/lizenzen/).
 
-- Geräte mit Inventarnummer, Seriennummer, Zustand und Lagerplatz
-- Verbrauchsmaterial mit Mindestbestand
-- Ausgabe an Empfänger, Rücknahme und lückenlose Buchungen
-- Etiketten mit QR-Code drucken, mit Kamera oder Handscanner lesen
-- Rollen Admin und Techniker, freiwilliger zweiter Faktor
+**Firma:** Standorte, Räume, Regale und Fächer in beliebiger Tiefe. Geräte mit Inventarnummer, Etiketten mit QR-Code, Ausgabe an Empfänger, lückenlose Buchungen, Mindestbestand und Garantie.
+
+**Zuhause:** Dinge fotografieren, benennen, fertig. Orte und Verleihen sind möglich, aber kein Muss.
+
+Beides geht mit einem Konto, in beliebig vielen Lagern und mit mehreren Personen.
 
 ## Apps laden
 [Windows](https://github.com/Renoro-Enterprise/lagerverwaltung/releases/latest/download/Lagerverwaltung-Setup.exe) · [Android](https://github.com/Renoro-Enterprise/lagerverwaltung/releases/latest/download/Lagerverwaltung.apk)
 
-Trage bei der Anmeldung unter „Server“ die Adresse deines Lagerservers ein. Das Windows-Setup hat kein gekauftes Zertifikat, deshalb warnt SmartScreen beim ersten Start.
+Die Apps sind auf `lager.renoro.de` eingestellt. Für einen anderen Server trägst du bei der Anmeldung unter „Eigener Server“ seine Adresse ein. Das Windows-Setup hat kein gekauftes Zertifikat, deshalb warnt SmartScreen beim ersten Start. Wie man die Apps bedient, steht in der [Doku](https://lager.renoro.de/doku/).
 
 ## Wie alles zusammenhängt
 
 ```mermaid
 flowchart LR
-  W[Browser] --> S
   A[Windows- und Android-App] -->|Daten| S[Lagerserver, auch dein eigener]
   S --> D[(PostgreSQL)]
   A -->|bei jedem Start| U[Update-Server: GitHub Releases]
 ```
 
-**Lagerserver:** Django mit PostgreSQL. Hier liegen Bestand, Benutzer und Buchungen. Jeder kann einen eigenen betreiben, die Server wissen nichts voneinander.
+**Lagerserver:** Django mit PostgreSQL. Hier liegen Konten, Lager, Fotos und Buchungen. Jeder kann einen eigenen betreiben, die Server wissen nichts voneinander. Im Browser lässt sich das Lager nicht bedienen, nur über die Apps.
 
 **Update-Server:** Die neueste [Version auf GitHub](https://github.com/Renoro-Enterprise/lagerverwaltung/releases). Alle Apps lesen dort beim Start `update.json`, egal mit welchem Lagerserver sie verbunden sind. Dabei gehen keine Lagerdaten mit. Windows installiert nur Pakete mit gültiger Signatur, Android nur APKs mit demselben Schlüssel.
 
-**Apps:** Die Oberfläche ist in React geschrieben und in Web, Windows und Android dieselbe. In den Apps erledigt Rust (Tauri 2) Netzwerk, Anmeldung und Updates. Das Anmeldetoken bleibt im Rust-Teil, Windows verschlüsselt es zusätzlich.
+**Apps:** Die Oberfläche ist in React geschrieben und unter Windows und Android dieselbe. Rust (Tauri 2) erledigt Netzwerk, Anmeldung und Updates. Das Anmeldetoken bleibt im Rust-Teil, Windows verschlüsselt es zusätzlich.
 
 | Ordner | Inhalt |
 |---|---|
-| `accounts` | Benutzer, Anmeldung, zweiter Faktor, App-Tokens |
-| `inventory` | Artikel, Geräte, Lagerplätze. Alle Buchungsregeln stehen in `services.py` |
+| `accounts` | Konten, Anmeldung, zweiter Faktor, verbundene Apps |
+| `inventory` | Lager, Orte, Artikel, Geräte, Fotos. Alle Buchungsregeln stehen in `services.py` |
+| `website` | Website mit Doku und Registrierung, auf eigenen Servern abgeschaltet |
 | `config` | Einstellungen und Adressen des Servers |
-| `ui/src` | Oberfläche für Web und beide Apps |
+| `ui/src` | Oberfläche beider Apps |
 | `ui/src-tauri` | Rust-Teil der Apps |
 
 ## Eigenen Server betreiben
@@ -51,9 +51,10 @@ docker compose exec web python manage.py createsuperuser
 ```
 
 1. Leite deine Adresse im Proxy auf Port 8000. Er muss `X-Forwarded-Proto` und `X-Forwarded-For` setzen.
-2. Melde dich an. Den zweiten Faktor schaltet jeder selbst unter Einstellungen ein, für Admins auf einem öffentlichen Server ist er zu empfehlen.
+2. Lade eine App, trage unter „Eigener Server“ deine Adresse ein und melde dich an.
+3. Weitere Konten legst du unter Einstellungen, Server an. Mit `REGISTRATION_OPEN=1` in `.env` kann sich jeder selbst registrieren.
 
-**Aktualisieren:** `git pull`, dann `docker compose up -d --build`. Die Datenbank passt sich beim Start selbst an.
+**Aktualisieren:** Erst sichern, dann `git pull`, dann `docker compose up -d --build`. Die Datenbank passt sich beim Start selbst an. Beim Sprung von 1.x auf 2.0 wird der ganze Bestand zu einem Firmenlager, in dem alle bisherigen Benutzer Mitglied sind.
 
 **Sichern:** `docker compose exec -T db pg_dump -U lager lager > lager.sql`
 
@@ -68,7 +69,7 @@ $env:DJANGO_DEBUG = "1"
 .venv\Scripts\python manage.py runserver 127.0.0.1:8731
 ```
 
-Oberfläche, in `ui`: `npm ci`, dann `npm run dev`. Die Windows-App startet mit `npm run desktop`, dafür braucht es Rust und die Microsoft C++ Build Tools.
+Oberfläche, in `ui`: `npm ci`, dann `npm run dev`. Nur in diesem Modus läuft sie auch im Browser. Die Windows-App startet mit `npm run desktop`, dafür braucht es Rust und die Microsoft C++ Build Tools.
 
 Tests: `python manage.py test` mit gesetztem `DJANGO_DEBUG`, in `ui/src-tauri` `cargo test --lib`.
 

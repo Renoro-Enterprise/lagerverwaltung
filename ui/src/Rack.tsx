@@ -1,12 +1,10 @@
+import { ReactNode } from 'react'
 import { Link } from 'wouter'
+import { TreePlace } from './api'
+import { usePrefs } from './prefs'
+import { Photo } from './ui'
 
-export type RackDevice = { id: number; number: string; name: string; category: string; status: string }
-export type RackMaterial = { id: number; name: string; quantity: number }
-export type RackPlace = {
-  id: number; room: string; shelf: string; compartment: string; devices: RackDevice[]; materials: RackMaterial[]
-}
-
-const natural = new Intl.Collator('de', { numeric: true }).compare
+export const natural = new Intl.Collator('de', { numeric: true }).compare
 
 function shape(category: string, name: string) {
   const text = `${category} ${name}`.toLowerCase()
@@ -45,70 +43,77 @@ const Carton = ({ quantity }: { quantity: number }) => (
 
 const FLAT = ['server', 'switch']
 
+type Content = { key: string; title: string; width: number; draw: ReactNode; pile?: string }
+
+/** Was im Fach zu sehen ist: das echte Foto, wenn es eins gibt, sonst eine Zeichnung. */
+function contents(place: TreePlace, drawings: boolean): Content[] {
+  const picture = (key: string, title: string, id: number): Content => ({ key, title, width: 56, draw: <Photo id={id} /> })
+  const devices = [...place.devices].sort((a, b) => shape(a.category, a.name).localeCompare(shape(b.category, b.name))).map((d): Content => {
+    const title = `${d.number} · ${d.name}`
+    if (d.photo) return picture(`d${d.id}`, title, d.photo)
+    const kind = shape(d.category, d.name) as keyof typeof SIZE
+    return {
+      key: `d${d.id}`, title, width: SIZE[kind][0], pile: FLAT.includes(kind) ? kind : undefined,
+      draw: <Thing {...d} broken={d.status === 'defect'} />,
+    }
+  })
+  const materials = place.materials.map((m): Content => {
+    const title = `${m.quantity} × ${m.name}`
+    return m.photo ? picture(`m${m.id}`, title, m.photo) : { key: `m${m.id}`, title, width: 52, draw: <Carton quantity={m.quantity} /> }
+  })
+  return drawings ? [...materials.slice(0, 3), ...devices, ...materials.slice(3)] : []
+}
+
 /** Füllt das Fach bis zur Breite. Flache Geräte stapeln sich zu dritt, der Rest wird gezählt. */
-function fill(place: RackPlace, width: number) {
-  const materials = place.materials.slice(0, 3)
-  let room = width - materials.length * 57
-  const piles: RackDevice[][] = []
+function fill(items: Content[], width: number) {
+  const piles: Content[][] = []
   let shown = 0
-  const sorted = [...place.devices].sort((a, b) => shape(a.category, a.name).localeCompare(shape(b.category, b.name)))
-  for (const device of sorted) {
-    const kind = shape(device.category, device.name) as keyof typeof SIZE
+  for (const item of items) {
     const pile = piles.at(-1)
-    if (pile && pile.length < 3 && FLAT.includes(kind) && shape(pile[0].category, pile[0].name) === kind) pile.push(device)
+    if (pile && item.pile && pile.length < 3 && pile[0].pile === item.pile) pile.push(item)
     else {
-      if (room < SIZE[kind][0]) break
-      room -= SIZE[kind][0] + 5
-      piles.push([device])
+      if (width < item.width) break
+      width -= item.width + 6
+      piles.push([item])
     }
     shown++
   }
-  return { piles, materials, more: place.devices.length - shown + place.materials.length - materials.length }
+  return { piles, more: items.length - shown }
 }
 
-function Board({ place, link }: { place: RackPlace; link: boolean }) {
-  const { piles, materials, more } = fill(place, link ? 210 : 360)
-  const summary = [
-    place.devices.length && `${place.devices.length} ${place.devices.length === 1 ? 'Gerät' : 'Geräte'}`,
-    ...place.materials.map((m) => `${m.quantity} × ${m.name}`),
+export function summary(place: TreePlace) {
+  const pieces = place.materials.reduce((sum, m) => sum + m.quantity, 0)
+  return [
+    place.devices.length && `${place.devices.length} ${place.devices.length === 1 ? 'Gerät' : 'Geräte'}`, pieces && `${pieces} Stück`,
   ].filter(Boolean).join(', ') || 'leer'
-  const name = place.compartment || place.shelf || place.room
+}
+
+function Board({ place, link }: { place: TreePlace; link: boolean }) {
+  const { drawings } = usePrefs()
+  const { piles, more } = fill(contents(place, drawings || !link), link ? 216 : 360)
   const inner = (
     <>
       <span className="things">
         {piles.map((pile) => (
-          <span key={pile[0].id} className="pile">
-            {pile.map((d) => <span key={d.id} title={`${d.number} · ${d.name}`}><Thing {...d} broken={d.status === 'defect'} /></span>)}
-          </span>
+          <span key={pile[0].key} className="pile">{pile.map((c) => <span key={c.key} title={c.title}>{c.draw}</span>)}</span>
         ))}
-        {materials.map((m) => <span key={`m${m.id}`} title={`${m.quantity} × ${m.name}`}><Carton quantity={m.quantity} /></span>)}
         {more > 0 && <span className="more">+{more}</span>}
+        {link && !drawings && <span className="more">{summary(place)}</span>}
       </span>
-      <span className="beam"><b>{name}</b></span>
+      <span className="beam"><b>{place.name}</b></span>
     </>
   )
   return link
-    ? <Link href={`/lagerplaetze/${place.id}`} className="board" aria-label={`Fach ${name}: ${summary}`}>{inner}</Link>
+    ? <Link href={`/orte/${place.id}`} className="board" aria-label={`${place.label}: ${summary(place)}`}>{inner}</Link>
     : <div className="board">{inner}</div>
 }
 
-/** Zeichnet die echten Regale: ein Gestell je Regal, ein Boden je Fach. */
-export function Racks({ places, link = true }: { places: RackPlace[]; link?: boolean }) {
-  const racks = new Map<string, RackPlace[]>()
-  for (const place of places) {
-    const key = JSON.stringify([place.room, place.shelf])
-    racks.set(key, [...(racks.get(key) ?? []), place])
-  }
+/** Ein Regal, gezeichnet mit einem Boden je Fach. */
+export function Rack({ title, boards, href }: { title?: string; boards: TreePlace[]; href?: string }) {
   return (
-    <div className="racks">
-      {[...racks].sort(([, a], [, b]) => natural(a[0].room, b[0].room) || natural(a[0].shelf, b[0].shelf)).map(([key, boards]) => (
-        <figure key={key} className="rack">
-          <div className="frame">
-            {boards.sort((a, b) => natural(a.compartment, b.compartment)).map((p) => <Board key={p.id} place={p} link={link} />)}
-          </div>
-          {link && <figcaption>{boards[0].room}{boards[0].shelf && <> · Regal {boards[0].shelf}</>}</figcaption>}
-        </figure>
-      ))}
-    </div>
+    <figure className="rack">
+      <div className="frame">{[...boards].sort((a, b) => natural(a.name, b.name)).map((p) => <Board key={p.id} place={p} link={!!href} />)}</div>
+      {href && <figcaption><Link href={href}>{title}</Link></figcaption>}
+    </figure>
   )
 }

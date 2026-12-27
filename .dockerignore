@@ -5,8 +5,4 @@
 .env
 *.sqlite3
 staticfiles
-ui/node_modules
-ui/dist
-ui/release
-ui/signing
-ui/src-tauri
+ui

@@ -1,0 +1,53 @@
+{% extends "website/base.html" %}{% load static %}
+{% block body %}start{% endblock %}
+{% block main %}
+<section class="hero">
+  <div class="words">
+    <h1>Wissen, was da ist und wo es liegt</h1>
+    <p>Das Lagersystem für die Firma und für Zuhause. Du bedienst es am Windows-PC und am Handy, beide zeigen denselben Stand.</p>
+    <p class="actions"><a class="button primary" href="/registrieren/">Kostenlos registrieren</a><a class="button" href="#apps">Apps laden</a></p>
+  </div>
+  <div class="floor"><img src="{% static 'website/firma.webp' %}" width="1800" height="1138" alt="Die Windows-App zeigt drei Regale mit Laptops, Servern und Kartons in ihren Fächern"></div>
+</section>
+
+<section class="two">
+  <article>
+    <h2>Firma</h2>
+    <p>Standorte, Räume, Regale und Fächer, so tief verzweigt wie dein Lager. Jedes Gerät hat eine Inventarnummer und ein Etikett mit QR-Code.</p>
+    <ul>
+      <li>Ausgeben an Mitarbeiter, Kunden und Projekte</li>
+      <li>Jede Bewegung bleibt nachlesbar</li>
+      <li>Hinweise bei wenig Bestand und endender Garantie</li>
+      <li>Mitarbeiter einladen und Rechte vergeben</li>
+    </ul>
+  </article>
+  <article>
+    <h2>Zuhause</h2>
+    <p>Du trägst ein, was du hast, und bist fertig. Räume und Kisten sind möglich, aber kein Muss.</p>
+    <ul>
+      <li>Ding für Ding fotografieren, Namen am Ende tippen</li>
+      <li>Sehen, wer sich was geliehen hat</li>
+      <li>Mit Familie oder Mitbewohnern teilen</li>
+    </ul>
+  </article>
+</section>
+
+<section class="phone">
+  <img src="{% static 'website/zuhause.webp' %}" width="640" height="1313" alt="Die Handy-App zeigt Fotos von Werkzeug, Kabeln und Elektronik mit Anzahl und Ort" loading="lazy">
+  <div>
+    <h2>Mit dem Handy durch den Keller</h2>
+    <p>Der große Knopf unten öffnet die Kamera. Zuhause wird aus jedem Foto ein Eintrag, in der Firma liest er das Etikett.</p>
+    <h2>Handy und PC verbinden</h2>
+    <p>Die Windows-App zeigt einen QR-Code, das Handy scannt ihn. Danach sind beide mit demselben Konto angemeldet, ohne dass du das Passwort tippst.</p>
+    <h2>Dein eigener Server, wenn du willst</h2>
+    <p>Der Quellcode ist offen. Wer seine Daten bei sich behalten möchte, betreibt den Server selbst und trägt in der App nur seine Adresse ein. <a href="/doku/#server">So geht es</a></p>
+  </div>
+</section>
+
+<section class="apps" id="apps">
+  <h2>Apps laden</h2>
+  <p>Beide Apps suchen bei jedem Start nach einer neuen Version.</p>
+  <p class="actions"><a class="button primary" href="{{ releases }}/Lagerverwaltung-Setup.exe">Für Windows</a><a class="button primary" href="{{ releases }}/Lagerverwaltung.apk">Für Android</a></p>
+  <p class="quiet">Windows warnt beim ersten Start, weil das Programm kein gekauftes Zertifikat hat. Android fragt, ob du Apps aus dem Browser installieren möchtest.</p>
+</section>
+{% endblock %}

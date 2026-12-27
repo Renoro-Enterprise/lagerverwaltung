@@ -1,0 +1,30 @@
+{% extends "website/base.html" %}{% load static %}
+{% block title %}Registrieren – Renoro Lagerungssystem{% endblock %}
+{% block body %}register{% endblock %}
+{% block main %}
+<section class="card">
+{% if registration %}
+  <form id="register" novalidate>
+    <h1>Kostenlos registrieren</h1>
+    <label>Benutzername<input name="username" autocomplete="username" autocapitalize="none" maxlength="150" required><small data-error="username" role="alert"></small></label>
+    <label>Passwort<input name="password" type="password" autocomplete="new-password" required><small>Mindestens 12 Zeichen</small><small data-error="password" role="alert"></small></label>
+    <label class="check"><input name="private" type="checkbox"><span>Ich nutze das Lagerungssystem privat<small data-error="private" role="alert"></small></span></label>
+    <p class="quiet">Was wir speichern, steht in der <a href="/datenschutz/">Datenschutzerklärung</a>.</p>
+    <p class="bad" data-error="detail" role="alert"></p>
+    <button class="button primary">Konto anlegen</button>
+  </form>
+  <div id="done" hidden>
+    <h1>Dein Wiederherstellungscode</h1>
+    <p>Schreib ihn dir auf. Nur damit kommst du wieder in dein Konto, wenn du dein Passwort vergisst. Er wird nicht noch einmal angezeigt.</p>
+    <p class="code" id="code"></p>
+    <h2>So geht es weiter</h2>
+    <p>Lade die App und melde dich als <b id="name"></b> an.</p>
+    <p class="actions"><a class="button primary" href="{{ releases }}/Lagerverwaltung-Setup.exe">Für Windows</a><a class="button primary" href="{{ releases }}/Lagerverwaltung.apk">Für Android</a></p>
+  </div>
+  <script src="{% static 'website/register.js' %}" defer></script>
+{% else %}
+  <h1>Registrierung geschlossen</h1>
+  <p>Zurzeit nehmen wir keine neuen Konten an. Du kannst das Lagerungssystem trotzdem nutzen, wenn du einen <a href="/doku/#server">eigenen Server</a> betreibst.</p>
+{% endif %}
+</section>
+{% endblock %}

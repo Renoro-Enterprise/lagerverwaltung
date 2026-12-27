@@ -46,7 +46,7 @@ pub fn run() {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || (cfg!(debug_assertions) && url.host_str() == Some("localhost")));
             #[cfg(desktop)]
-            let window = window.title("Lagerverwaltung").inner_size(1320.0, 860.0).min_inner_size(420.0, 560.0).center();
+            let window = window.title("Renoro Lager").inner_size(1320.0, 860.0).min_inner_size(420.0, 560.0).center();
             window.build()?;
             Ok(())
         })

@@ -1,0 +1,11 @@
+{% extends "website/base.html" %}
+{% block title %}Impressum – Renoro Lagerungssystem{% endblock %}
+{% block body %}reading{% endblock %}
+{% block main %}<div class="text">
+<h1>Impressum</h1>
+<p>Angaben nach § 5 DDG</p>
+<p class="lines">{{ legal.name|default:"[Name fehlt noch]" }}
+{{ legal.address|default:"[Anschrift fehlt noch]" }}</p>
+<h2>Kontakt</h2>
+<p>E-Mail: {{ legal.email|default:"[E-Mail-Adresse fehlt noch]" }}</p>
+</div>{% endblock %}

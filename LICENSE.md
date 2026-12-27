@@ -17,7 +17,7 @@ Ohne unsere schriftliche Erlaubnis darf niemand mit der Software Geld verdienen.
 Jede Kopie enthält diesen Lizenztext und den Copyright-Hinweis. Namen und Logos von Renoro dürfen nicht den Eindruck erwecken, eine fremde Fassung stamme von uns.
 
 ## 5. Firmen brauchen eine Lizenz
-Unternehmen, Selbstständige und alle anderen, die keine Privatpersonen sind, brauchen vor der Nutzung eine kostenpflichtige Lizenz von uns. Das gilt auch für den rein internen Einsatz. Kontakt: https://www.renoro.de
+Unternehmen, Selbstständige und alle anderen, die keine Privatpersonen sind, brauchen vor der Nutzung eine kostenpflichtige Lizenz von uns. Das gilt auch für den rein internen Einsatz. Kontakt: https://lager.renoro.de/lizenzen/
 
 ## 6. Beiträge
 Wer Code oder Texte zu diesem Repository beiträgt, erlaubt uns, den Beitrag unbefristet, weltweit und kostenlos zu nutzen, zu ändern und unter dieser oder einer anderen Lizenz weiterzugeben, auch kommerziell. Alle Urheberrechte bleiben beim Beitragenden.

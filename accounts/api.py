@@ -1,11 +1,14 @@
 import base64
+from datetime import timedelta
 
+from axes.models import AccessAttempt
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import JsonResponse
+from django.utils import timezone
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
@@ -109,6 +112,8 @@ class LoginView(Open):
             raw, username=str(request.data.get("username", "")), password=str(request.data.get("password", ""))
         )
         if user is None:
+            # Mehr als 30 Tage bewahren wir Fehlversuche nicht auf.
+            AccessAttempt.objects.filter(attempt_time__lt=timezone.now() - timedelta(days=30)).delete()
             return Response({"code": "invalid", "detail": "Benutzername oder Passwort ist falsch."}, status=401)
         device = confirmed_totp(user)
         if device:

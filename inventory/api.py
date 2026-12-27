@@ -395,6 +395,9 @@ class BookingSerializer(ModelRules):
         return data  # die Regeln stehen in services.book
 
     def create(self, data):
+        warehouse = self.context["warehouse"]
+        if warehouse.is_home and data["kind"] == Booking.Kind.RETURN and not data.get("target"):
+            data["target"] = warehouse.default_place()
         return guarded(services.book, user=self.context["request"].user, **data)
 
 

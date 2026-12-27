@@ -1,5 +1,16 @@
 # Änderungen
 
+## 2.0.0
+- Neues Design mit Fotos, für Handy und PC
+- Zwei Modi: Firma mit Standorten, Räumen, Regalen und Fächern, Zuhause mit einfachen Orten oder ganz ohne
+- Mehrere Lager je Konto, andere Personen per Einladungscode dazuholen und Rechte vergeben
+- Fotos zu Artikeln und Geräten, viele Dinge hintereinander fotografieren und danach benennen
+- Weitere Geräte per QR-Code verbinden
+- Viel mehr Einstellungen: Farben, Schriftgröße, Abstände, Startseite, Bereiche, Kategorien, eigene Felder, Inventarnummern
+- Konten zum Selbstanlegen mit Wiederherstellungscode, Konto löschen in der App
+- Das Lager lässt sich nur noch über die Apps bedienen. Unter der Adresse steht jetzt eine Website mit Doku und Lizenzen
+- Der bisherige Bestand wird beim Update zu einem Firmenlager
+
 ## 1.3.0
 - Der zweite Faktor ist freiwillig, auch für Admins. Einschalten und Ausschalten geht unter Einstellungen
 

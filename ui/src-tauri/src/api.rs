@@ -14,7 +14,7 @@ impl Client {
         // Weiterleitungen folgt die App nicht, sonst könnte das Token bei einem anderen Server landen.
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(60)) // Fotos brauchen am Handy ihre Zeit
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("TLS ist eingebaut");
@@ -51,11 +51,12 @@ pub async fn request(client: State<'_, Client>, settings: State<'_, Settings>, m
     // Eine Fehlerseite statt JSON wird zu null.
     let mut data: Value = serde_json::from_str(&text).unwrap_or_default();
 
-    let login = path == "/auth/login/";
+    // Nur diese beiden Aufrufe stellen ein Token aus. Bei ihnen heißt 401 nicht, dass man abgemeldet ist.
+    let login = matches!(path.as_str(), "/auth/login/" | "/auth/pair/claim/");
     let issued = if login { data.as_object_mut().and_then(|o| o.remove("token")) } else { None };
     if let Some(token) = issued.as_ref().and_then(Value::as_str) {
         settings.set_token(Some(token))?;
-    } else if path == "/auth/logout/" || (status == StatusCode::UNAUTHORIZED && !login) {
+    } else if path == "/auth/logout/" || (path == "/auth/me/" && status == StatusCode::NO_CONTENT) || (status == StatusCode::UNAUTHORIZED && !login) {
         settings.set_token(None)?;
     }
     Ok(Reply { status: status.as_u16(), data })
