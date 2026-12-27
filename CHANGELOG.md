@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.3.0
+- Der zweite Faktor ist freiwillig, auch für Admins. Einschalten und Ausschalten geht unter Einstellungen
+
 ## 1.2.0
 - Der Quellcode ist offen
 - Updates kommen für alle Apps von einem festen Update-Server, unabhängig vom eingestellten Lagerserver

@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/auth/logout/", accounts.LogoutView.as_view()),
     path("api/auth/me/", accounts.MeView.as_view()),
     path("api/auth/password/", accounts.PasswordView.as_view()),
+    path("api/auth/two-factor/", accounts.TwoFactorView.as_view()),
     path("api/overview/", inventory.Overview.as_view()),
     path("api/lookup/", inventory.DeviceByNumber.as_view()),
     path("api/", include(router.urls)),

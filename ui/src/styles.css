@@ -259,3 +259,4 @@ dialog::backdrop { background: #0b0d0c80; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 .update { display: grid; gap: 8px; } .update p { margin: 0; } .update .actions { margin-top: 12px; }
+.setup { display: grid; gap: 16px; margin-bottom: 20px; } .setup > * { margin: 0; }

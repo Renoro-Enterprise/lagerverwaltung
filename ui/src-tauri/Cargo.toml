@@ -1,6 +1,6 @@
 [package]
 name = "lagerverwaltung"
-version = "1.2.0"
+version = "1.3.0"
 description = "Lagerverwaltung für IT-Geräte und Verbrauchsmaterial"
 authors = ["Renoro"]
 edition = "2021"

@@ -24,6 +24,13 @@ def locked_response(request, *args, **kwargs):
     )
 
 
+WRONG_CODE = "Code ungültig. Nach einem Fehlversuch kurz warten."
+
+
+def clean_code(value):
+    return str(value).replace(" ", "")
+
+
 def check_password_rules(password, user=None):
     try:
         validate_password(password, user)
@@ -88,24 +95,14 @@ class LoginView(APIView):
             return Response({"code": "invalid", "detail": "Benutzername oder Passwort ist falsch."}, status=401)
 
         device = confirmed_totp(user)
-        setup = device is None and user.is_admin_role
-        if setup:
-            device = TOTPDevice.objects.filter(user=user, confirmed=False).first() or TOTPDevice.objects.create(
-                user=user, name="App", confirmed=False
-            )
         if device:
-            code = str(request.data.get("otp", "")).replace(" ", "")
-            answer = {"code": "otp_setup" if setup else "otp_required"}
-            if setup:
-                answer.update(uri=device.config_url, secret=base64.b32encode(device.bin_key).decode())
+            code = clean_code(request.data.get("otp", ""))
+            answer = {"code": "otp_required"}
             if not code:
                 return Response(answer, status=401)
             if not device.verify_token(code):
-                answer["detail"] = "Code ungültig. Nach einem Fehlversuch kurz warten."
+                answer["detail"] = WRONG_CODE
                 return Response(answer, status=401)
-            if setup:
-                device.confirmed = True
-                device.save(update_fields=["confirmed"])
 
         data = {"user": UserSerializer(user, context={"request": request}).data}
         if web:
@@ -147,6 +144,44 @@ class PasswordView(APIView):
         user.app_tokens.exclude(pk=keep).delete()
         if keep is None:
             update_session_auth_hash(request._request, user)
+        return Response(status=204)
+
+
+class TwoFactorView(APIView):
+    """Der zweite Faktor ist freiwillig. Einschalten und Ausschalten verlangen das Passwort."""
+
+    def check_password(self, request):
+        if not request.user.check_password(str(request.data.get("password", ""))):
+            raise serializers.ValidationError({"password": ["Das Passwort stimmt nicht."]})
+
+    def sign_out_other_apps(self, request):
+        keep = request.auth.pk if isinstance(request.auth, AppToken) else None
+        request.user.app_tokens.exclude(pk=keep).delete()
+
+    def post(self, request):
+        """Ohne code gibt es einen neuen Schlüssel, mit code wird er eingeschaltet."""
+        self.check_password(request)
+        user = request.user
+        if confirmed_totp(user):
+            raise serializers.ValidationError("Der zweite Faktor ist schon eingeschaltet.")
+        code = clean_code(request.data.get("code", ""))
+        if not code:
+            user.totpdevice_set.all().delete()
+            device = TOTPDevice.objects.create(user=user, name="App", confirmed=False)
+            return Response({"uri": device.config_url, "secret": base64.b32encode(device.bin_key).decode()})
+        device = user.totpdevice_set.first()
+        if device is None or not device.verify_token(code):
+            raise serializers.ValidationError({"code": [WRONG_CODE]})
+        device.confirmed = True
+        device.save(update_fields=["confirmed"])
+        self.sign_out_other_apps(request)
+        if not isinstance(request.auth, AppToken):
+            otp_login(request._request, device)
+        return Response(status=204)
+
+    def delete(self, request):
+        self.check_password(request)
+        request.user.totpdevice_set.all().delete()
         return Response(status=204)
 
 

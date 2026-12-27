@@ -54,25 +54,47 @@ class AccountTests(TestCase):
         User.objects.filter(pk=self.tech.pk).update(is_active=False)
         self.assertEqual(self.client.get("/api/auth/me/", **token).status_code, 401)
 
-    def test_admin_must_enrol_second_factor(self):
-        answer = self.login("chef")
-        self.assertEqual((answer.status_code, answer.json()["code"]), (401, "otp_setup"))
-        self.assertFalse(AppToken.objects.exists())
+    def two_factor(self, method="post", auth=None, **data):
+        return getattr(self.client, method)(
+            "/api/auth/two-factor/", data, content_type="application/json", **(auth or {})
+        )
+
+    def test_second_factor_is_optional_and_can_be_switched(self):
+        other = self.bearer(self.login("chef").json()["token"])
+        own = self.bearer(self.login("chef").json()["token"])
+        self.assertEqual(self.two_factor(auth=own, password="falsch").status_code, 400)
+        self.assertIn("secret", self.two_factor(auth=own, password=PASSWORD).json())
+        # Erst ein richtiger Code schaltet ihn ein.
+        self.assertIn("token", self.login("chef").json())
         device = TOTPDevice.objects.get(user=self.admin)
-        self.assertIn("token", self.login("chef", otp=code(device)).json())
-        # Danach wird der geheime Schlüssel nie wieder ausgegeben.
-        again = self.login("chef").json()
-        self.assertEqual(again, {"code": "otp_required"})
+        self.assertEqual(self.two_factor(auth=own, password=PASSWORD, code=code(device)).status_code, 204)
+        self.assertEqual(self.client.get("/api/auth/me/", **other).status_code, 401)
+        self.assertEqual(self.login("chef").json(), {"code": "otp_required"})
+        # Eingeschaltet gibt der Server den Schlüssel nie wieder aus.
+        self.assertEqual(self.two_factor(auth=own, password=PASSWORD).status_code, 400)
+        self.assertEqual(self.two_factor("delete", own, password="falsch").status_code, 400)
+        self.assertEqual(self.login("chef").json(), {"code": "otp_required"})
+        self.assertEqual(self.two_factor("delete", own, password=PASSWORD).status_code, 204)
+        self.assertIn("token", self.login("chef").json())
+
+    def test_web_session_survives_switching_on(self):
+        self.login("chef", client="web")
+        self.two_factor(password=PASSWORD)
+        device = TOTPDevice.objects.get(user=self.admin)
+        self.assertEqual(self.two_factor(password=PASSWORD, code=code(device)).status_code, 204)
+        self.assertEqual(self.client.get("/api/devices/").status_code, 200)
 
     def test_wrong_code_is_rejected(self):
         device = TOTPDevice.objects.create(user=self.admin, name="App", confirmed=True)
         wrong = f"{(int(code(device)) + 500000) % 1000000:06d}"
         self.assertEqual(self.login("chef", otp=wrong).status_code, 401)
 
-    def test_web_session_needs_second_factor(self):
+    def test_web_session_needs_second_factor_once_switched_on(self):
         self.client.force_login(self.admin)
-        self.assertEqual(self.client.get("/api/devices/").status_code, 403)
+        self.assertEqual(self.client.get("/api/devices/").status_code, 200)
         device = TOTPDevice.objects.create(user=self.admin, name="App", confirmed=True)
+        self.assertEqual(self.client.get("/api/devices/").status_code, 403)
+        self.assertEqual(self.two_factor("delete", password=PASSWORD).status_code, 403)
         self.assertNotIn("token", self.login("chef", client="web", otp=code(device)).json())
         self.assertEqual(self.client.get("/api/devices/").status_code, 200)
 

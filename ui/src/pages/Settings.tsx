@@ -1,4 +1,5 @@
 import { LogOut, Plus } from 'lucide-react'
+import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { api, changed, moment, useApi, User } from '../api'
 import { getServer, isApp, RELEASES, VERSION } from '../platform'
@@ -23,9 +24,45 @@ function PasswordForm({ onClose }: { onClose(): void }) {
   )
 }
 
+function TwoFactorForm({ on, onClose }: { on: boolean; onClose(): void }) {
+  const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [setup, setSetup] = useState<{ qr: string; secret: string } | null>(null)
+  const done = (text: string) => { toast(text); changed(); onClose() }
+  const submit = async () => {
+    if (on) {
+      await api('DELETE', '/auth/two-factor/', { password })
+      done('Zweiter Faktor ausgeschaltet')
+    } else if (!setup) {
+      const { uri, secret } = await api('POST', '/auth/two-factor/', { password })
+      setSetup({ qr: await QRCode.toDataURL(uri, { margin: 2, width: 360 }), secret })
+    } else {
+      await api('POST', '/auth/two-factor/', { password, code })
+      done('Zweiter Faktor eingeschaltet')
+    }
+  }
+  return (
+    <Dialog title={on ? 'Zweiten Faktor ausschalten' : 'Zweiten Faktor einschalten'} onClose={onClose}>
+      {setup && <div className="setup">
+        <p>Scanne den Code mit einer Authenticator-App und gib die 6 Ziffern daraus ein.</p>
+        <img className="qr" src={setup.qr} alt="QR-Code für die Authenticator-App" />
+        <p className="muted">Ohne Kamera: <code>{setup.secret}</code></p>
+      </div>}
+      <Form key={setup ? 'code' : 'password'} action={on ? 'Ausschalten' : setup ? 'Einschalten' : 'Weiter'} onSubmit={submit}>
+        {(errors) => setup
+          ? <Field label="Code" error={errors.code}><input className="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus required value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+          : <Field label="Passwort" error={errors.password}><input type="password" autoComplete="current-password" autoFocus required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
+      </Form>
+    </Dialog>
+  )
+}
+
 export function Settings({ user, onLogout }: { user: User; onLogout(): void }) {
   const { data: tokens } = useApi<Token[]>('/tokens/')
+  const { data: me } = useApi<User>('/auth/me/')
   const [changing, setChanging] = useState(false)
+  const [twoFactor, setTwoFactor] = useState(false)
+  const on = (me ?? user).two_factor
   const [server, setServer] = useState('')
   useEffect(() => { getServer().then(setServer) }, [])
   return (
@@ -38,6 +75,11 @@ export function Settings({ user, onLogout }: { user: User; onLogout(): void }) {
           <button onClick={() => setChanging(true)}>Passwort ändern</button>
           <button onClick={onLogout}><Icon of={LogOut} />Abmelden</button>
         </div>
+      </section>
+      <section>
+        <h2>Zweiter Faktor</h2>
+        <p>{on ? 'Eingeschaltet. Bei der Anmeldung fragt der Server nach einem Code aus deiner Authenticator-App.' : 'Ausgeschaltet. Zur Anmeldung genügt dein Passwort.'}</p>
+        <div className="actions"><button onClick={() => setTwoFactor(true)}>{on ? 'Ausschalten' : 'Einschalten'}</button></div>
       </section>
       <section>
         <h2>Angemeldete Apps</h2>
@@ -56,6 +98,7 @@ export function Settings({ user, onLogout }: { user: User; onLogout(): void }) {
         </section>
       )}
       <p className="muted">Version {VERSION}{isApp && `, verbunden mit ${server.replace('https://', '')}`}</p>
+      {twoFactor && <TwoFactorForm on={on} onClose={() => setTwoFactor(false)} />}
       {changing && <PasswordForm onClose={() => setChanging(false)} />}
     </>
   )
@@ -103,7 +146,7 @@ export function Users({ me }: { me: User }) {
         <tbody>{data.map((u) => (
           <tr key={u.id} onClick={() => setOpen(u)}>
             <td className="main"><button className="link">{u.username}</button></td><td>{u.role === 'admin' ? 'Admin' : 'Techniker'}</td>
-            <td className="muted">{u.two_factor ? 'eingerichtet' : 'fehlt'}</td><td className={u.is_active ? 'muted' : 'short'}>{u.is_active ? 'aktiv' : 'gesperrt'}</td>
+            <td className="muted">{u.two_factor ? 'an' : 'aus'}</td><td className={u.is_active ? 'muted' : 'short'}>{u.is_active ? 'aktiv' : 'gesperrt'}</td>
           </tr>
         ))}</tbody>
       </table>}

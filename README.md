@@ -8,7 +8,7 @@ Geräte und Verbrauchsmaterial für IT-Unternehmen: im Browser, unter Windows un
 - Verbrauchsmaterial mit Mindestbestand
 - Ausgabe an Empfänger, Rücknahme und lückenlose Buchungen
 - Etiketten mit QR-Code drucken, mit Kamera oder Handscanner lesen
-- Rollen Admin und Techniker, zweiter Faktor für Admins
+- Rollen Admin und Techniker, freiwilliger zweiter Faktor
 
 ## Apps laden
 [Windows](https://github.com/Renoro-Enterprise/lagerverwaltung/releases/latest/download/Lagerverwaltung-Setup.exe) · [Android](https://github.com/Renoro-Enterprise/lagerverwaltung/releases/latest/download/Lagerverwaltung.apk)
@@ -51,7 +51,7 @@ docker compose exec web python manage.py createsuperuser
 ```
 
 1. Leite deine Adresse im Proxy auf Port 8000. Er muss `X-Forwarded-Proto` und `X-Forwarded-For` setzen.
-2. Melde dich sofort an und richte den zweiten Faktor ein. Bis dahin genügt das Passwort, um ihn einzurichten.
+2. Melde dich an. Den zweiten Faktor schaltet jeder selbst unter Einstellungen ein, für Admins auf einem öffentlichen Server ist er zu empfehlen.
 
 **Aktualisieren:** `git pull`, dann `docker compose up -d --build`. Die Datenbank passt sich beim Start selbst an.
 
