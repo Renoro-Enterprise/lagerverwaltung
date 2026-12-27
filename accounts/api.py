@@ -1,21 +1,25 @@
 import base64
 
-from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.conf import settings
+from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import JsonResponse
-from django_otp import login as otp_login
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework import mixins, serializers, viewsets
-from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from inventory.models import Membership
+from inventory.services import delete_warehouse
+
+from . import codes
 from .auth import AdminOnly, confirmed_totp
-from .models import AppToken, User
+from .models import AppToken, PairCode, User
+from .throttle import CodeThrottle, RegisterThrottle
 
 
 def locked_response(request, *args, **kwargs):
@@ -77,23 +81,35 @@ class UserSerializer(serializers.ModelSerializer):
         return user
 
 
-class LoginView(APIView):
-    """Ein Aufruf für Web und Apps. Der zweite Faktor kommt mit demselben Aufruf und dem Feld otp."""
+class Open(APIView):
+    """Aufrufe ohne Anmeldung."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
 
+
+def signed_in(request, user):
+    return {
+        "user": UserSerializer(user, context={"request": request}).data,
+        "token": AppToken.issue(user, str(request.data.get("name", ""))),
+    }
+
+
+class InfoView(Open):
+    def get(self, request):
+        return Response({"registration": settings.REGISTRATION_OPEN})
+
+
+class LoginView(Open):
+    """Der zweite Faktor kommt mit demselben Aufruf und dem Feld otp."""
+
     def post(self, request):
-        web = request.data.get("client") == "web"
-        if web:
-            SessionAuthentication().enforce_csrf(request)
-        raw = request._request  # axes und die Sitzung brauchen die Django-Anfrage
+        raw = request._request  # axes braucht die Django-Anfrage
         user = authenticate(
             raw, username=str(request.data.get("username", "")), password=str(request.data.get("password", ""))
         )
         if user is None:
             return Response({"code": "invalid", "detail": "Benutzername oder Passwort ist falsch."}, status=401)
-
         device = confirmed_totp(user)
         if device:
             code = clean_code(request.data.get("otp", ""))
@@ -103,29 +119,128 @@ class LoginView(APIView):
             if not device.verify_token(code):
                 answer["detail"] = WRONG_CODE
                 return Response(answer, status=401)
+        return Response(signed_in(request, user))
 
-        data = {"user": UserSerializer(user, context={"request": request}).data}
-        if web:
-            login(raw, user)
-            if device:
-                otp_login(raw, device)
-        else:
-            data["token"] = AppToken.issue(user, str(request.data.get("name", "")))
-        return Response(data)
+
+class RegisterSerializer(serializers.ModelSerializer):
+    private = serializers.BooleanField(write_only=True)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    class Meta:
+        model = User
+        fields = ["username", "password", "private"]
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("Dieser Benutzername ist schon vergeben.")
+        return value
+
+    def validate_private(self, value):
+        if not value:
+            raise serializers.ValidationError("Kostenlos ist nur die private Nutzung.")
+        return value
+
+    def validate(self, data):
+        try:
+            check_password_rules(data["password"], User(username=data["username"]))
+        except serializers.ValidationError as error:
+            raise serializers.ValidationError({"password": error.detail})
+        return data
+
+
+class RegisterView(Open):
+    """Kostenloses Konto. Ohne E-Mail, dafür mit einem Wiederherstellungscode, den es nur einmal zu sehen gibt."""
+
+    throttle_classes = [RegisterThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        if not settings.REGISTRATION_OPEN:
+            return Response({"detail": "Auf diesem Server legt der Betreiber die Konten an."}, status=403)
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = User.objects.create_user(data["username"], password=data["password"])
+        return Response({"username": user.username, "recovery": user.new_recovery_code()}, status=201)
+
+
+class RecoverView(Open):
+    """Neues Passwort mit dem Wiederherstellungscode. Der zweite Faktor geht dabei aus, der Code wird ersetzt."""
+
+    throttle_classes = [CodeThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        digest = codes.digest(request.data.get("code", ""))
+        user = User.objects.select_for_update().filter(
+            username=str(request.data.get("username", "")), recovery=digest, is_active=True
+        ).first()
+        if not user:
+            raise serializers.ValidationError({"code": ["Benutzername und Code passen nicht zusammen."]})
+        password = str(request.data.get("new", ""))
+        try:
+            check_password_rules(password, user)
+        except serializers.ValidationError as error:
+            raise serializers.ValidationError({"new": error.detail})
+        user.set_password(password)
+        user.save(update_fields=["password"])
+        user.totpdevice_set.all().delete()
+        user.app_tokens.all().delete()
+        return Response({"recovery": user.new_recovery_code()})
+
+
+class PairView(APIView):
+    """Die angemeldete App holt einen Code und zeigt ihn als QR-Code."""
+
+    def post(self, request):
+        return Response({"code": PairCode.issue(request.user)}, status=201)
+
+
+class ClaimView(Open):
+    throttle_classes = [CodeThrottle]
+
+    def post(self, request):
+        user = PairCode.claim(request.data.get("code", ""))
+        if not user:
+            raise serializers.ValidationError({"code": ["Dieser Code gilt nicht oder ist abgelaufen."]})
+        return Response(signed_in(request, user))
 
 
 class LogoutView(APIView):
     def post(self, request):
-        if isinstance(request.auth, AppToken):
-            request.auth.delete()
-        else:
-            logout(request._request)
+        request.auth.delete()
         return Response(status=204)
 
 
 class MeView(APIView):
     def get(self, request):
         return Response(UserSerializer(request.user, context={"request": request}).data)
+
+    @transaction.atomic
+    def delete(self, request):
+        """Löscht das Konto und alle Lager, in denen sonst niemand ist."""
+        user = request.user
+        if not user.check_password(str(request.data.get("password", ""))):
+            raise serializers.ValidationError({"password": ["Das Passwort stimmt nicht."]})
+        if user.is_admin_role and not User.objects.filter(role=User.Role.ADMIN, is_active=True).exclude(pk=user.pk).exists():
+            raise serializers.ValidationError("Du bist der einzige Admin dieses Servers.")
+        for membership in user.memberships.select_related("warehouse"):
+            others = membership.warehouse.memberships.exclude(pk=membership.pk)
+            if not others.exists():
+                delete_warehouse(membership.warehouse)
+            elif membership.role == Membership.Role.ADMIN and not others.filter(role=Membership.Role.ADMIN).exists():
+                raise serializers.ValidationError(f"Gib zuerst jemand anderem die Rechte für „{membership.warehouse.name}“.")
+        user.delete()
+        return Response(status=204)
+
+
+class RecoveryView(APIView):
+    """Neuer Wiederherstellungscode, der alte gilt dann nicht mehr."""
+
+    def post(self, request):
+        if not request.user.check_password(str(request.data.get("password", ""))):
+            raise serializers.ValidationError({"password": ["Das Passwort stimmt nicht."]})
+        return Response({"recovery": request.user.new_recovery_code()})
 
 
 class PasswordView(APIView):
@@ -140,10 +255,7 @@ class PasswordView(APIView):
             raise serializers.ValidationError({"new": error.detail})
         user.set_password(new)
         user.save(update_fields=["password"])
-        keep = request.auth.pk if isinstance(request.auth, AppToken) else None
-        user.app_tokens.exclude(pk=keep).delete()
-        if keep is None:
-            update_session_auth_hash(request._request, user)
+        user.app_tokens.exclude(pk=request.auth.pk).delete()
         return Response(status=204)
 
 
@@ -155,8 +267,7 @@ class TwoFactorView(APIView):
             raise serializers.ValidationError({"password": ["Das Passwort stimmt nicht."]})
 
     def sign_out_other_apps(self, request):
-        keep = request.auth.pk if isinstance(request.auth, AppToken) else None
-        request.user.app_tokens.exclude(pk=keep).delete()
+        request.user.app_tokens.exclude(pk=request.auth.pk).delete()
 
     def post(self, request):
         """Ohne code gibt es einen neuen Schlüssel, mit code wird er eingeschaltet."""
@@ -175,8 +286,6 @@ class TwoFactorView(APIView):
         device.confirmed = True
         device.save(update_fields=["confirmed"])
         self.sign_out_other_apps(request)
-        if not isinstance(request.auth, AppToken):
-            otp_login(request._request, device)
         return Response(status=204)
 
     def delete(self, request):
@@ -203,18 +312,18 @@ class UserViewSet(
 
 
 class TokenSerializer(serializers.ModelSerializer):
-    username = serializers.CharField(source="user.username")
+    current = serializers.SerializerMethodField()
 
     class Meta:
         model = AppToken
-        fields = ["id", "name", "username", "created_at", "last_used_at"]
+        fields = ["id", "name", "current", "created_at", "last_used_at"]
+
+    def get_current(self, token):
+        return token == self.context["request"].auth
 
 
 class TokenViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
-    """Admins sehen alle angemeldeten Apps, alle anderen nur ihre eigenen."""
-
     serializer_class = TokenSerializer
 
     def get_queryset(self):
-        tokens = AppToken.objects.select_related("user")
-        return tokens if self.request.user.is_admin_role else tokens.filter(user=self.request.user)
+        return self.request.user.app_tokens.all()

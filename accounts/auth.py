@@ -32,15 +32,10 @@ class AppTokenAuthentication(BaseAuthentication):
 
 
 class SignedIn(BasePermission):
-    """Angemeldet, und mit zweitem Faktor, wenn der Benutzer einen eingerichtet hat."""
+    """Es zählen nur App-Tokens. Die gibt es erst nach dem zweiten Faktor, falls einer eingeschaltet ist."""
 
     def has_permission(self, request, view):
-        user = request.user
-        if not user or not user.is_authenticated:
-            return False
-        if isinstance(request.auth, AppToken):  # wird erst nach dem zweiten Faktor ausgestellt
-            return True
-        return user.is_verified() or not confirmed_totp(user)
+        return isinstance(request.auth, AppToken)
 
 
 class AdminOnly(SignedIn):

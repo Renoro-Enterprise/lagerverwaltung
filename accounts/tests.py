@@ -1,12 +1,15 @@
 from datetime import timedelta
 
-from django.test import Client, RequestFactory, TestCase, override_settings
+from django.core.cache import cache
+from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
 from django_otp.oath import totp
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
+from inventory.models import Article, Booking, Membership, Warehouse
+
 from .ip import client_ip
-from .models import AppToken, User
+from .models import AppToken, PairCode, User
 
 PASSWORD = "Ein-langes-Testpasswort-42"
 
@@ -17,11 +20,12 @@ def code(device):
 
 class AccountTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.admin = User.objects.create_superuser("chef", password=PASSWORD)
         self.tech = User.objects.create_user("techniker", password=PASSWORD)
 
-    def login(self, username, password=PASSWORD, client="app", **extra):
-        data = {"username": username, "password": password, "client": client, "name": "Test", **extra}
+    def login(self, username, password=PASSWORD, **extra):
+        data = {"username": username, "password": password, "name": "Test", **extra}
         return self.client.post("/api/auth/login/", data, content_type="application/json")
 
     def bearer(self, token):
@@ -36,7 +40,7 @@ class AccountTests(TestCase):
         self.assertFalse(self.tech.is_staff or self.tech.is_superuser)
 
     def test_api_is_closed_without_login(self):
-        for path in ("auth/me", "devices", "overview", "users", "tokens", "bookings", "lookup"):
+        for path in ("auth/me", "users", "tokens", "warehouses", "w/1/devices", "w/1/overview", "w/1/photos/1", "w/1/members"):
             self.assertIn(self.client.get(f"/api/{path}/").status_code, (401, 403), path)
 
     def test_app_login_and_logout(self):
@@ -77,31 +81,10 @@ class AccountTests(TestCase):
         self.assertEqual(self.two_factor("delete", own, password=PASSWORD).status_code, 204)
         self.assertIn("token", self.login("chef").json())
 
-    def test_web_session_survives_switching_on(self):
-        self.login("chef", client="web")
-        self.two_factor(password=PASSWORD)
-        device = TOTPDevice.objects.get(user=self.admin)
-        self.assertEqual(self.two_factor(password=PASSWORD, code=code(device)).status_code, 204)
-        self.assertEqual(self.client.get("/api/devices/").status_code, 200)
-
     def test_wrong_code_is_rejected(self):
         device = TOTPDevice.objects.create(user=self.admin, name="App", confirmed=True)
         wrong = f"{(int(code(device)) + 500000) % 1000000:06d}"
         self.assertEqual(self.login("chef", otp=wrong).status_code, 401)
-
-    def test_web_session_needs_second_factor_once_switched_on(self):
-        self.client.force_login(self.admin)
-        self.assertEqual(self.client.get("/api/devices/").status_code, 200)
-        device = TOTPDevice.objects.create(user=self.admin, name="App", confirmed=True)
-        self.assertEqual(self.client.get("/api/devices/").status_code, 403)
-        self.assertEqual(self.two_factor("delete", password=PASSWORD).status_code, 403)
-        self.assertNotIn("token", self.login("chef", client="web", otp=code(device)).json())
-        self.assertEqual(self.client.get("/api/devices/").status_code, 200)
-
-    def test_web_login_checks_csrf(self):
-        strict = Client(enforce_csrf_checks=True)
-        data = {"username": "techniker", "password": PASSWORD, "client": "web"}
-        self.assertEqual(strict.post("/api/auth/login/", data, content_type="application/json").status_code, 403)
 
     def test_lockout_after_five_failures(self):
         for _ in range(5):
@@ -132,7 +115,7 @@ class AccountTests(TestCase):
         self.assertFalse(self.tech.app_tokens.exists())
         self.assertEqual(patch(self.admin, {"role": "technician"}).status_code, 400)
 
-    def test_technician_sees_and_revokes_only_own_apps(self):
+    def test_everyone_sees_and_revokes_only_own_apps(self):
         AppToken.issue(self.admin, "Fremd")
         token = self.bearer(self.login("techniker").json()["token"])
         self.assertEqual([t["name"] for t in self.client.get("/api/tokens/", **token).json()], ["Test"])
@@ -149,9 +132,89 @@ class AccountTests(TestCase):
         self.assertIn("token", self.login("techniker", "Noch-ein-Passwort-77").json())
 
 
-class PageTests(TestCase):
-    def test_unknown_api_address_is_not_the_web_page(self):
-        self.assertEqual(self.client.get("/api/gibtsnicht/").status_code, 404)
+class SelfServiceTests(TestCase):
+    """Registrieren, Wiederherstellen, Verknüpfen, Löschen."""
+
+    def setUp(self):
+        cache.clear()
+
+    def post(self, path, token=None, method="post", **data):
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        return getattr(self.client, method)(f"/api/auth/{path}/", data, content_type="application/json", headers=headers)
+
+    def register(self, username="marie", **changes):
+        return self.post("register", **{"username": username, "password": PASSWORD, "private": True, **changes})
+
+    def token(self, username="marie", password=PASSWORD):
+        return self.post("login", username=username, password=password).json().get("token")
+
+    def test_registration_is_closed_by_default(self):
+        self.assertEqual(self.register().status_code, 403)
+        self.assertFalse(User.objects.exists())
+
+    @override_settings(REGISTRATION_OPEN=True)
+    def test_register(self):
+        answer = self.register(role="admin", is_superuser=True)
+        self.assertEqual(answer.status_code, 201, answer.content)
+        user = User.objects.get()
+        self.assertFalse(user.is_admin_role or user.is_superuser)
+        self.assertNotIn(answer.json()["recovery"], user.recovery)
+        for changes in ({"username": "MARIE"}, {"username": "b", "private": False}, {"username": "b", "password": "kurz"}):
+            self.assertEqual(self.register(**changes).status_code, 400, changes)
+
+    @override_settings(REGISTRATION_OPEN=True)
+    def test_registration_is_slowed_down(self):
+        codes = [self.register("marie", password="kurz").status_code for _ in range(11)]
+        self.assertEqual((codes[0], codes[-1]), (400, 429))
+
+    @override_settings(REGISTRATION_OPEN=True)
+    def test_recovery_code_works_once(self):
+        code = self.register().json()["recovery"]
+        old = self.token()
+        recover = lambda code, name="marie": self.post("recover", username=name, code=code, new="Ganz-neues-Passwort-9")
+        self.assertEqual(recover("AAAA-BBBB").status_code, 400)
+        self.assertEqual(recover(code, "andere").status_code, 400)
+        answer = recover(code.lower())
+        self.assertEqual(answer.status_code, 200, answer.content)
+        self.assertEqual(recover(code).status_code, 400)
+        self.assertEqual(self.post("pair", old).status_code, 401)
+        self.assertTrue(self.token(password="Ganz-neues-Passwort-9"))
+
+    def test_account_without_recovery_code_cannot_be_recovered(self):
+        User.objects.create_user("alt", password=PASSWORD)
+        self.assertEqual(self.post("recover", username="alt", code="", new="Ganz-neues-Passwort-9").status_code, 400)
+
+    def test_pairing(self):
+        User.objects.create_user("marie", password=PASSWORD)
+        token = self.token()
+        self.assertEqual(self.post("pair").status_code, 401)
+        first = self.post("pair", token).json()["code"]
+        code = self.post("pair", token).json()["code"]
+        claim = lambda code: self.post("pair/claim", code=code, name="Android-App")
+        self.assertEqual(claim(first).status_code, 400)  # ein neuer Code ersetzt den alten
+        self.assertEqual(claim(code).json()["user"]["username"], "marie")
+        self.assertEqual(claim(code).status_code, 400)
+        code = self.post("pair", token).json()["code"]
+        PairCode.objects.update(expires_at=timezone.now())
+        self.assertEqual(claim(code).status_code, 400)
+
+    def test_deleting_the_account(self):
+        marie = User.objects.create_user("marie", password=PASSWORD)
+        ben = User.objects.create_user("ben", password=PASSWORD)
+        alone, shared = (Warehouse.objects.create(name=n, mode="home") for n in ("Allein", "Geteilt"))
+        for house, user, role in ((alone, marie, "admin"), (shared, marie, "admin"), (shared, ben, "member")):
+            Membership.objects.create(warehouse=house, user=user, role=role)
+        article = Article.objects.create(warehouse=shared, name="Leiter", kind="material")
+        Booking.objects.create(user=marie, kind="receipt", article=article, target=shared.default_place())
+        token = self.token()
+        delete = lambda password: self.post("me", token, "delete", password=password).status_code
+        self.assertEqual(delete("falsch"), 400)
+        self.assertEqual(delete(PASSWORD), 400)  # Ben hätte sonst niemanden, der verwaltet
+        self.assertTrue(Warehouse.objects.filter(pk=alone.pk).exists())
+        Membership.objects.filter(user=ben).update(role="admin")
+        self.assertEqual(delete(PASSWORD), 204)
+        self.assertEqual([w.name for w in Warehouse.objects.all()], ["Geteilt"])
+        self.assertIsNone(Booking.objects.get().user)
 
 
 class ClientIPTests(TestCase):

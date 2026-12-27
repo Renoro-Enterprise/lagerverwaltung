@@ -8,13 +8,21 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or ("nur-fuer-entwicklung" if DEBUG else "")
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS]
 TRUSTED_PROXY = os.environ.get("TRUSTED_PROXY", "")
+
+# Eigene Server bleiben zu, bis der Betreiber die Registrierung öffnet.
+REGISTRATION_OPEN = os.environ.get("REGISTRATION_OPEN") == "1"
+# Die Website mit Doku und Lizenzen gehört zum Renoro-Server. Ohne sie zeigt der Server nur, dass er läuft.
+WEBSITE = os.environ.get("WEBSITE") == "1"
+MAX_WAREHOUSES = int(os.environ.get("MAX_WAREHOUSES") or 10)
+MAX_PHOTOS = int(os.environ.get("MAX_PHOTOS") or 1000)
+# Für Impressum und Datenschutz der Website
+LEGAL = {key: os.environ.get(f"LEGAL_{key.upper()}", "") for key in ("name", "address", "email")}
+DATA_UPLOAD_MAX_MEMORY_SIZE = 9 * 1024 * 1024  # ein Foto als Base64
 
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
-    "django.contrib.sessions",
     "django.contrib.staticfiles",
     "django_otp",
     "django_otp.plugins.otp_totp",
@@ -22,17 +30,14 @@ INSTALLED_APPS = [
     "axes",
     "accounts",
     "inventory",
+    "website",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django_otp.middleware.OTPMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "axes.middleware.AxesMiddleware",  # muss zuletzt stehen
 ]
@@ -66,7 +71,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
-OTP_TOTP_ISSUER = "Lagerverwaltung"
+OTP_TOTP_ISSUER = "Renoro Lager"
 
 # Nach 5 Fehlversuchen ist die IP-Adresse 15 Minuten gesperrt.
 AXES_FAILURE_LIMIT = 5
@@ -80,28 +85,23 @@ TIME_ZONE = "Europe/Berlin"
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+if not DEBUG:
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
 
-# Fertig gebaute Weboberfläche
-WEB_DIR = Path(os.environ.get("WEB_DIR", BASE_DIR / "ui" / "dist"))
-if WEB_DIR.is_dir():
-    WHITENOISE_ROOT = WEB_DIR
-    WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-SESSION_COOKIE_AGE = 60 * 60 * 10
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SECURE_REDIRECT_EXEMPT = [r"^health/$"]
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
 
 SECURE_CSP = {
     "default-src": ["'self'"],
-    "img-src": ["'self'", "data:", "blob:"],
-    "style-src": ["'self'", "'unsafe-inline'"],
-    "font-src": ["'self'", "data:"],
+    "img-src": ["'self'", "data:"],
     "object-src": ["'none'"],
     "base-uri": ["'none'"],
     "frame-ancestors": ["'none'"],
@@ -112,9 +112,9 @@ REST_FRAMEWORK = {
     "NON_FIELD_ERRORS_KEY": "__all__",
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "accounts.auth.AppTokenAuthentication",
-        "rest_framework.authentication.SessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["accounts.auth.SignedIn"],
+    "DEFAULT_THROTTLE_RATES": {"register": "10/hour", "code": "30/hour"},
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "TEST_REQUEST_DEFAULT_FORMAT": "json",

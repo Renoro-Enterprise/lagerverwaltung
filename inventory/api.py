@@ -1,15 +1,27 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
+from django.http import Http404
 from django.utils import timezone
 from rest_framework import mixins, serializers, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import services
-from .models import Article, Booking, Device, Location, Recipient
+from accounts import codes
+from accounts.throttle import CodeThrottle
+
+from . import photos, services
+from .models import Article, Booking, Device, Invite, Location, Membership, Photo, Recipient, Warehouse
+
+Role = Membership.Role
 
 
 class Pages(PageNumberPagination):
@@ -18,8 +30,25 @@ class Pages(PageNumberPagination):
     max_page_size = 500
 
 
+def guarded(function, *args, **kwargs):
+    """Regelverstöße aus den Modellen und Diensten werden zu Fehlern an den Feldern."""
+    try:
+        return function(*args, **kwargs)
+    except DjangoValidationError as error:
+        raise serializers.ValidationError(serializers.as_serializer_error(error))
+
+
 class ModelRules(serializers.ModelSerializer):
     """Prüft auch die Regeln, die am Modell stehen (eindeutige Namen ohne Groß/Klein usw.)."""
+
+    def get_fields(self):
+        fields = super().get_fields()
+        warehouse = self.context.get("warehouse")
+        for field in fields.values():
+            # Verweise dürfen nie auf ein fremdes Lager zeigen.
+            if isinstance(field, serializers.PrimaryKeyRelatedField) and field.queryset is not None:
+                field.queryset = field.queryset.filter(warehouse=warehouse)
+        return fields
 
     def validate(self, data):
         obj = self.Meta.model()
@@ -27,22 +56,210 @@ class ModelRules(serializers.ModelSerializer):
             for field in self.instance._meta.concrete_fields:
                 setattr(obj, field.attname, getattr(self.instance, field.attname))
             obj._state.adding = False
+        elif "warehouse" in self.context and hasattr(self.Meta.model, "warehouse"):
+            obj.warehouse = self.context["warehouse"]
         for name, value in data.items():
-            setattr(obj, name, value)
-        try:
-            obj.full_clean()
-        except DjangoValidationError as error:
-            raise serializers.ValidationError(serializers.as_serializer_error(error))
+            if name in self.Meta.fields and not getattr(self.fields[name], "virtual", False):
+                setattr(obj, name, value)
+        guarded(obj.full_clean)
         return data
 
 
+class Virtual(serializers.IntegerField):
+    """Kein Feld am Modell, sondern ein Auftrag an die Buchungen."""
+
+    virtual = True
+
+
+class ExtraField(serializers.JSONField):
+    def to_internal_value(self, data):
+        if not isinstance(data, dict):
+            raise serializers.ValidationError("Das Format stimmt nicht.")
+        known = {f["key"] for f in self.context["warehouse"].fields}
+        return {key: str(value)[:500] for key, value in data.items() if key in known and value not in ("", None)}
+
+
+# Lager und Mitglieder
+
+
+class FieldSerializer(serializers.Serializer):
+    key = serializers.RegexField(r"^[a-z0-9]{1,20}$")
+    label = serializers.CharField(max_length=40)
+    type = serializers.ChoiceField(["text", "number", "date"])
+
+
+class WarehouseSerializer(ModelRules):
+    role = serializers.SerializerMethodField()
+    categories = serializers.ListField(child=serializers.CharField(max_length=60), max_length=100, required=False)
+    custom_fields = FieldSerializer(many=True, required=False, source="fields")
+    number_digits = serializers.IntegerField(min_value=1, max_value=8, required=False)
+    warranty_days = serializers.IntegerField(min_value=0, max_value=730, required=False)
+
+    class Meta:
+        model = Warehouse
+        fields = [
+            "id", "name", "mode", "role", "use_places", "use_labels", "use_recipients", "use_history",
+            "number_prefix", "number_digits", "warranty_days", "categories", "custom_fields",
+        ]
+
+    def get_role(self, warehouse):
+        return getattr(warehouse, "my_role", Role.ADMIN)
+
+    def validate_custom_fields(self, value):
+        if len(value) > 20 or len({f["key"] for f in value}) != len(value):
+            raise serializers.ValidationError("Höchstens 20 verschiedene Felder.")
+        return [dict(f) for f in value]
+
+    def validate(self, data):
+        obj = self.instance or Warehouse()
+        mode = data.get("mode", obj.mode)
+        if mode == Warehouse.Mode.COMPANY:
+            data["use_places"] = True
+        elif self.instance and not self.instance.is_home and self.instance.devices.exists():
+            raise serializers.ValidationError({"mode": ["In diesem Lager gibt es Geräte mit Inventarnummer, deshalb bleibt es ein Firmenlager."]})
+        return data
+
+
+class WarehouseViewSet(viewsets.ModelViewSet):
+    serializer_class = WarehouseSerializer
+
+    def get_queryset(self):
+        role = Membership.objects.filter(warehouse=OuterRef("pk"), user=self.request.user).values("role")[:1]
+        return Warehouse.objects.annotate(my_role=Subquery(role)).filter(my_role__isnull=False)
+
+    def get_object(self):
+        warehouse = super().get_object()
+        if self.request.method not in SAFE_METHODS and warehouse.my_role != Role.ADMIN:
+            raise PermissionDenied("Das darf nur, wer dieses Lager verwaltet.")
+        return warehouse
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.memberships.filter(role=Role.ADMIN).count() >= settings.MAX_WAREHOUSES:
+            raise serializers.ValidationError({"__all__": [f"Mehr als {settings.MAX_WAREHOUSES} eigene Lager gehen nicht."]})
+        Membership.objects.create(user=user, warehouse=serializer.save(), role=Role.ADMIN)
+
+    def perform_destroy(self, warehouse):
+        if self.request.data.get("name") != warehouse.name:
+            raise serializers.ValidationError({"name": ["Bitte den Namen des Lagers genau eingeben."]})
+        services.delete_warehouse(warehouse)
+
+
+class JoinView(APIView):
+    throttle_classes = [CodeThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        invite = Invite.find(codes.digest(request.data.get("code", "")))
+        if not invite:
+            raise serializers.ValidationError({"code": ["Dieser Code gilt nicht oder ist abgelaufen."]})
+        warehouse = invite.warehouse
+        _, new = Membership.objects.get_or_create(user=request.user, warehouse=warehouse, defaults={"role": invite.role})
+        if new:
+            invite.delete()
+        return Response({"id": warehouse.pk, "name": warehouse.name})
+
+
+class InWarehouse:
+    """Alles unter /api/w/<Lager>/. Wer kein Mitglied ist, erfährt nicht einmal, dass es das Lager gibt."""
+
+    admin_only = False
+
+    def check_permissions(self, request):
+        super().check_permissions(request)
+        membership = (
+            Membership.objects.select_related("warehouse")
+            .filter(user=request.user, warehouse=self.kwargs["warehouse"]).first()
+        )
+        if not membership:
+            raise Http404
+        self.warehouse, self.role = membership.warehouse, membership.role
+        if self.admin_only and self.role != Role.ADMIN:
+            raise PermissionDenied("Das darf nur, wer dieses Lager verwaltet.")
+        if self.role == Role.VIEWER and request.method not in SAFE_METHODS:
+            raise PermissionDenied("Du darfst dieses Lager nur ansehen.")
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "warehouse": self.warehouse}
+
+
+class MemberSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+
+    class Meta:
+        model = Membership
+        fields = ["id", "username", "role", "user"]
+        read_only_fields = ["user"]
+
+
+class MemberViewSet(InWarehouse, mixins.ListModelMixin, mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    serializer_class = MemberSerializer
+    admin_only = True
+
+    def get_queryset(self):
+        return self.warehouse.memberships.select_related("user")
+
+    def keep_an_admin(self, member):
+        if not self.warehouse.memberships.filter(role=Role.ADMIN).exclude(pk=member.pk).exists():
+            raise serializers.ValidationError({"__all__": ["Mindestens eine Person muss das Lager verwalten."]})
+
+    def perform_update(self, serializer):
+        if serializer.validated_data.get("role") != Role.ADMIN:
+            self.keep_an_admin(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, member):
+        self.keep_an_admin(member)
+        member.delete()
+
+    @action(detail=False, methods=["post"])
+    def invite(self, request, warehouse=None):
+        role = request.data.get("role", Role.MEMBER)
+        if role not in Role.values:
+            raise serializers.ValidationError({"role": ["Diese Rechte gibt es nicht."]})
+        self.warehouse.invites.filter(expires_at__lt=timezone.now()).delete()
+        code = codes.new(4)
+        invite = Invite.objects.create(
+            warehouse=self.warehouse, role=role, digest=codes.digest(code), expires_at=timezone.now() + timedelta(days=7)
+        )
+        return Response({"code": code, "expires_at": invite.expires_at}, status=201)
+
+
+class LeaveView(InWarehouse, APIView):
+    """Austreten darf jeder, auch wer nur ansehen darf."""
+
+    def check_permissions(self, request):
+        try:
+            super().check_permissions(request)
+        except PermissionDenied:
+            if not hasattr(self, "warehouse"):
+                raise
+
+    def post(self, request, warehouse):
+        member = self.warehouse.memberships.get(user=request.user)
+        others = self.warehouse.memberships.exclude(pk=member.pk)
+        if member.role == Role.ADMIN and not others.filter(role=Role.ADMIN).exists():
+            raise serializers.ValidationError({"__all__": ["Du verwaltest dieses Lager als Einziger. Du kannst es löschen oder zuerst jemand anderem die Rechte geben."]})
+        member.delete()
+        return Response(status=204)
+
+
+# Bestand
+
+
 class LocationSerializer(ModelRules):
-    label = serializers.CharField(read_only=True)
+    label = serializers.CharField(source="path", read_only=True)
 
     class Meta:
         model = Location
-        fields = ["id", "room", "shelf", "compartment", "label"]
+        fields = ["id", "parent", "kind", "name", "label"]
         validators = []
+
+    def validate_kind(self, value):
+        if value == Location.Kind.NONE and not (self.instance and self.instance.kind == value):
+            raise serializers.ValidationError("Diese Art gibt es nicht.")
+        return value
 
 
 class RecipientSerializer(ModelRules):
@@ -56,57 +273,112 @@ class RecipientSerializer(ModelRules):
 
 class ArticleSerializer(ModelRules):
     stock = serializers.SerializerMethodField()
+    lent = serializers.SerializerMethodField()
+    places = serializers.SerializerMethodField()
+    photo = serializers.IntegerField(source="photo_id", read_only=True, default=None)
+    extra = ExtraField(required=False)
+    quantity = Virtual(write_only=True, required=False, min_value=0, max_value=1_000_000)
+    location = serializers.PrimaryKeyRelatedField(write_only=True, required=False, allow_null=True, queryset=Location.objects.all())
 
     class Meta:
         model = Article
-        fields = ["id", "name", "category", "kind", "min_stock", "stock"]
+        fields = [
+            "id", "name", "category", "kind", "min_stock", "note", "extra", "stock", "lent", "places", "photo",
+            "quantity", "location",
+        ]
         validators = []
 
     def get_stock(self, article):
         if article.kind == Article.Kind.DEVICE:
             count = getattr(article, "in_stock", None)
             return article.devices.filter(status=Device.Status.IN_STOCK).count() if count is None else count
-        totals = self.context.get("totals")
-        return totals.get(article.pk, 0) if totals is not None else sum(services.stock_by_location(article).values())
+        return sum(self.amounts(article).values())
+
+    def amounts(self, article):
+        table = self.context.get("stock")
+        return table.get(article.pk, {}) if table is not None else services.stock_by_location(article)
+
+    def get_places(self, article):
+        labels = self.context.get("labels")
+        amounts = self.amounts(article) if article.kind == Article.Kind.MATERIAL else {}
+        if labels is None:
+            labels = dict(Location.objects.filter(pk__in=amounts).values_list("pk", "path"))
+        return [{"location": pk, "label": labels.get(pk, ""), "quantity": n} for pk, n in amounts.items()]
+
+    def get_lent(self, article):
+        table = self.context.get("lent")
+        if table is None:
+            table = services.lent_table(article.warehouse, article=article)
+        return [{"recipient": pk, "name": name, "quantity": n} for (pk, name), n in table.get(article.pk, {}).items()]
+
+    def validate(self, data):
+        # Menge und Ort gehören nicht zum Artikel, sie werden gebucht.
+        orders = {key: data.pop(key) for key in ("quantity", "location") if key in data}
+        warehouse = self.context["warehouse"]
+        if warehouse.is_home:
+            data["kind"] = Article.Kind.MATERIAL
+        data = super().validate(data)
+        kind = data.get("kind", self.instance.kind if self.instance else Article.Kind.DEVICE)
+        if kind != Article.Kind.MATERIAL:
+            orders = {}
+        if not warehouse.is_home:
+            if self.instance:
+                orders = {}  # in der Firma ändern nur Buchungen den Bestand
+            elif orders.get("quantity") and not orders.get("location"):
+                raise serializers.ValidationError({"location": ["Bitte einen Ort wählen."]})
+        return {**data, "orders": orders}
+
+    def save_with_orders(self, article, orders):
+        if orders:
+            guarded(services.arrange, user=self.context["request"].user, article=article, **orders)
+        return article
+
+    @transaction.atomic
+    def create(self, data):
+        orders = data.pop("orders")
+        return self.save_with_orders(super().create({**data, "warehouse": self.context["warehouse"]}), orders)
+
+    @transaction.atomic
+    def update(self, article, data):
+        orders = data.pop("orders")
+        return self.save_with_orders(super().update(article, data), orders)
 
 
 class DeviceSerializer(ModelRules):
     article_name = serializers.CharField(source="article.name", read_only=True)
     category = serializers.CharField(source="article.category", read_only=True)
-    location_label = serializers.CharField(source="location.label", read_only=True, default="")
+    location_label = serializers.CharField(source="location.path", read_only=True, default="")
     recipient_name = serializers.CharField(source="recipient.name", read_only=True, default="")
+    photo = serializers.IntegerField(source="photo_id", read_only=True, default=None)
+    extra = ExtraField(required=False)
 
     class Meta:
         model = Device
         fields = [
             "id", "article", "article_name", "category", "inventory_number", "serial_number", "status",
             "location", "location_label", "recipient", "recipient_name", "purchased_on", "warranty_until",
+            "note", "extra", "photo",
         ]
         read_only_fields = ["status", "recipient"]
         validators = []
 
-    def validate_inventory_number(self, value):
-        if "/" in value:
-            raise serializers.ValidationError("Schrägstriche sind hier nicht erlaubt.")
-        return value
-
     def validate(self, data):
+        if self.context["warehouse"].is_home:
+            raise serializers.ValidationError("Zuhause gibt es keine Inventarnummern.")
         if self.instance:
             data.pop("location", None)  # den Ort ändern nur Buchungen
         elif not data.get("location"):
-            raise serializers.ValidationError({"location": ["Bitte einen Lagerplatz wählen."]})
+            raise serializers.ValidationError({"location": ["Bitte einen Ort wählen."]})
         return super().validate(data)
 
     def create(self, data):
         return services.create_device(user=self.context["request"].user, **data)
 
 
-class BookingSerializer(serializers.ModelSerializer):
-    username = serializers.CharField(source="user.username", read_only=True)
+class BookingSerializer(ModelRules):
+    username = serializers.CharField(source="user.username", read_only=True, default="gelöschtes Konto")
     article_name = serializers.CharField(source="article.name", read_only=True)
     inventory_number = serializers.CharField(source="device.inventory_number", read_only=True, default="")
-    source_label = serializers.CharField(source="source.label", read_only=True, default="")
-    target_label = serializers.CharField(source="target.label", read_only=True, default="")
     recipient_name = serializers.CharField(source="recipient.name", read_only=True, default="")
 
     class Meta:
@@ -116,23 +388,26 @@ class BookingSerializer(serializers.ModelSerializer):
             "quantity", "source", "source_label", "target", "target_label", "recipient", "recipient_name",
             "status", "note",
         ]
+        read_only_fields = ["source_label", "target_label"]
         extra_kwargs = {"article": {"required": False}}
 
+    def validate(self, data):
+        return data  # die Regeln stehen in services.book
+
     def create(self, data):
-        try:
-            return services.book(user=self.context["request"].user, **data)
-        except DjangoValidationError as error:
-            raise serializers.ValidationError(serializers.as_serializer_error(error))
+        return guarded(services.book, user=self.context["request"].user, **data)
 
 
 class Editable(
-    mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
+    InWarehouse, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
     mixins.UpdateModelMixin, viewsets.GenericViewSet,
 ):
     pagination_class = Pages
     search = ()
 
     def filter_queryset(self, queryset):
+        if self.action != "list":
+            return queryset
         for word in self.request.query_params.get("q", "").split():
             match = Q()
             for field in self.search:
@@ -143,125 +418,200 @@ class Editable(
     def pick(self, queryset, *names):
         for name in names:
             value = self.request.query_params.get(name, "")
-            if value and (value.isdigit() or name in ("kind", "status")):
+            if value and (value.isdigit() or name in ("kind", "status", "category")):
                 queryset = queryset.filter(**{name: value})
         return queryset
 
+    def perform_create(self, serializer):
+        serializer.save(warehouse=self.warehouse)
+
 
 class LocationViewSet(Editable):
-    queryset = Location.objects.all()
     serializer_class = LocationSerializer
-    search = ("room", "shelf", "compartment")
+    search = ("path",)
+
+    def get_queryset(self):
+        return self.warehouse.locations.select_related("parent")
+
+    def destroy(self, request, *args, **kwargs):
+        guarded(services.delete_place, self.get_object())
+        return Response(status=204)
 
 
 class RecipientViewSet(Editable):
-    queryset = Recipient.objects.annotate(device_count=Count("devices")).order_by("name")
     serializer_class = RecipientSerializer
     search = ("name",)
 
+    def get_queryset(self):
+        return self.warehouse.recipients.annotate(device_count=Count("devices")).order_by("name")
 
-class ArticleViewSet(Editable):
+    def retrieve(self, request, *args, **kwargs):
+        person = self.get_object()
+        table = services.lent_table(self.warehouse, recipient=person)
+        names = dict(Article.objects.filter(pk__in=table).values_list("pk", "name"))
+        items = [{"id": pk, "name": names[pk], "quantity": sum(people.values())} for pk, people in table.items() if people]
+        return Response({**self.get_serializer(person).data, "materials": items})
+
+
+def newest_photo(**owner):
+    return Subquery(Photo.objects.filter(**owner).order_by("-pk").values("pk")[:1])
+
+
+class PhotoActions:
+    """Fotos hängen an Artikeln und Geräten auf dieselbe Weise."""
+
+    owner = ""
+
+    @action(detail=True, methods=["get", "post"])
+    def photos(self, request, pk=None, warehouse=None):
+        thing = self.get_object()
+        if request.method == "GET":
+            return Response(list(thing.photos.values_list("pk", flat=True)))
+        if self.warehouse.photos.count() >= settings.MAX_PHOTOS:
+            raise serializers.ValidationError({"photo": [f"Mehr als {settings.MAX_PHOTOS} Fotos passen nicht in ein Lager."]})
+        images = guarded(photos.read, request.data.get("photo", ""))
+        photo = Photo.objects.create(warehouse=self.warehouse, **{self.owner: thing}, **images)
+        return Response({"id": photo.pk}, status=201)
+
+
+class ArticleViewSet(PhotoActions, Editable):
     serializer_class = ArticleSerializer
-    search = ("name", "category")
+    search = ("name", "category", "note")
+    owner = "article"
 
     def get_queryset(self):
         in_stock = Count("devices", filter=Q(devices__status=Device.Status.IN_STOCK))
-        return self.pick(Article.objects.annotate(in_stock=in_stock).order_by("name"), "kind")
+        articles = self.warehouse.articles.annotate(in_stock=in_stock, photo_id=newest_photo(article=OuterRef("pk")))
+        return self.pick(articles.order_by("name"), "kind", "category")
+
+    def filter_queryset(self, queryset):
+        queryset = super().filter_queryset(queryset)
+        if self.action == "list" and self.request.query_params.get("lent"):
+            lent = services.lent_table(self.warehouse)
+            queryset = queryset.filter(pk__in=[pk for pk, people in lent.items() if people])
+        return queryset
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
         if self.action == "list":
-            context["totals"] = services.material_totals()
+            context["stock"] = services.stock_table(self.warehouse)
+            context["lent"] = services.lent_table(self.warehouse)
+            context["labels"] = dict(self.warehouse.locations.values_list("pk", "path"))
         return context
 
-    def retrieve(self, request, *args, **kwargs):
-        article = self.get_object()
-        data = self.get_serializer(article).data
-        stock = services.stock_by_location(article) if article.kind == Article.Kind.MATERIAL else {}
-        places = Location.objects.in_bulk(stock)
-        data["places"] = [
-            {"location": pk, "label": str(place), "quantity": stock[pk]} for pk, place in places.items()
-        ]
-        return Response(data)
+    def perform_create(self, serializer):
+        serializer.save()
+
+    def destroy(self, request, *args, **kwargs):
+        guarded(services.delete_article, self.get_object())
+        return Response(status=204)
+
+    @action(detail=False)
+    def categories(self, request, warehouse=None):
+        used = self.warehouse.articles.exclude(category="").order_by().values_list("category", flat=True).distinct()
+        return Response(sorted({*used, *self.warehouse.categories}, key=str.lower))
 
 
-class DeviceViewSet(Editable):
+def devices_of(warehouse):
+    photo = Coalesce(newest_photo(device=OuterRef("pk")), newest_photo(article=OuterRef("article")))
+    return warehouse.devices.select_related("article", "location", "recipient").annotate(photo_id=photo)
+
+
+class DeviceViewSet(PhotoActions, Editable):
     serializer_class = DeviceSerializer
     search = (
-        "inventory_number", "serial_number", "article__name", "article__category", "recipient__name",
-        "location__room", "location__shelf", "location__compartment",
+        "inventory_number", "serial_number", "article__name", "article__category", "recipient__name", "location__path", "note",
     )
+    owner = "device"
 
     def get_queryset(self):
-        devices = Device.objects.select_related("article", "location", "recipient")
-        return self.pick(devices, "status", "article", "location", "recipient")
+        return self.pick(devices_of(self.warehouse), "status", "article", "location", "recipient")
+
+    def perform_create(self, serializer):
+        serializer.save()
+
+    @action(detail=False)
+    def next_number(self, request, warehouse=None):
+        return Response({"number": services.next_number(self.warehouse)})
 
 
-class DeviceByNumber(APIView):
+class DeviceByNumber(InWarehouse, APIView):
     """Für den Scanner: findet Inventar- oder Seriennummer exakt."""
 
-    def get(self, request):
+    def get(self, request, warehouse):
         number = request.query_params.get("number", "").strip()
-        devices = Device.objects.select_related("article", "location", "recipient")
+        devices = devices_of(self.warehouse)
         device = devices.filter(inventory_number__iexact=number).first() if number else None
         if not device and number:
             matches = devices.filter(serial_number__iexact=number)[:2]
             device = matches[0] if len(matches) == 1 else None
         if not device:
             return Response({"detail": f"Kein Gerät mit der Nummer {number}."}, status=404)
-        return Response(DeviceSerializer(device, context={"request": request}).data)
+        return Response(DeviceSerializer(device, context={"request": request, "warehouse": self.warehouse}).data)
 
 
-class BookingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
+class PhotoView(InWarehouse, APIView):
+    def get(self, request, warehouse, pk):
+        field = "image" if request.query_params.get("size") == "full" else "thumb"
+        data = self.warehouse.photos.filter(pk=pk).values_list(field, flat=True).first()
+        if data is None:
+            raise Http404
+        return Response({"url": photos.as_url(data)})
+
+    def delete(self, request, warehouse, pk):
+        self.warehouse.photos.filter(pk=pk).delete()
+        return Response(status=204)
+
+
+class BookingViewSet(InWarehouse, mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
     serializer_class = BookingSerializer
     pagination_class = Pages
 
     def get_queryset(self):
-        bookings = Booking.objects.select_related("user", "article", "device", "source", "target", "recipient")
+        bookings = self.warehouse.bookings.select_related("user", "article", "device", "recipient")
         return Editable.pick(self, bookings, "device", "article", "recipient", "kind")
 
 
-class Overview(APIView):
-    def get(self, request):
+class PlaceTree(InWarehouse, APIView):
+    """Alle Orte mit dem, was darin liegt. Daraus zeichnet die App Räume und Regale."""
+
+    def get(self, request, warehouse):
+        places = {
+            p.pk: {"id": p.pk, "parent": p.parent_id, "kind": p.kind, "name": p.name, "label": p.path, "devices": [], "materials": []}
+            for p in self.warehouse.locations.all()
+        }
+        for device in devices_of(self.warehouse).filter(location__isnull=False):
+            places[device.location_id]["devices"].append({
+                "id": device.pk, "number": device.inventory_number, "name": device.article.name,
+                "category": device.article.category, "status": device.status, "photo": device.photo_id,
+            })
+        stock = services.stock_table(self.warehouse)
+        articles = self.warehouse.articles.filter(pk__in=stock).annotate(photo_id=newest_photo(article=OuterRef("pk")))
+        for article in articles:
+            for place, quantity in stock[article.pk].items():
+                places[place]["materials"].append({
+                    "id": article.pk, "name": article.name, "category": article.category,
+                    "quantity": quantity, "photo": article.photo_id,
+                })
+        return Response(list(places.values()))
+
+
+class Overview(InWarehouse, APIView):
+    def get(self, request, warehouse):
         today = timezone.localdate()
-        counts = dict(Device.objects.order_by().values_list("status").annotate(Count("pk")))
-        totals = services.material_totals()
+        counts = dict(self.warehouse.devices.order_by().values_list("status").annotate(Count("pk")))
+        stock = services.stock_table(self.warehouse)
         low = []
         in_stock = Count("devices", filter=Q(devices__status=Device.Status.IN_STOCK))
-        for article in Article.objects.filter(min_stock__gt=0).annotate(in_stock=in_stock):
-            stock = article.in_stock if article.kind == Article.Kind.DEVICE else totals.get(article.pk, 0)
-            if stock < article.min_stock:
-                low.append({"id": article.pk, "name": article.name, "stock": stock, "min_stock": article.min_stock})
-
+        for article in self.warehouse.articles.filter(min_stock__gt=0).annotate(in_stock=in_stock):
+            amount = article.in_stock if article.kind == Article.Kind.DEVICE else sum(stock.get(article.pk, {}).values())
+            if amount < article.min_stock:
+                low.append({"id": article.pk, "name": article.name, "stock": amount, "min_stock": article.min_stock})
         warranty = (
-            Device.objects.exclude(status=Device.Status.RETIRED)
-            .filter(warranty_until__range=(today, today + timedelta(days=60)))
+            self.warehouse.devices.exclude(status=Device.Status.RETIRED)
+            .filter(warranty_until__range=(today, today + timedelta(days=self.warehouse.warranty_days)))
             .select_related("article").order_by("warranty_until")[:10]
         )
-
-        # Regalansicht: was liegt in welchem Fach.
-        places = {
-            place.pk: {"id": place.pk, "room": place.room, "shelf": place.shelf, "compartment": place.compartment,
-                       "devices": [], "materials": []}
-            for place in Location.objects.all()
-        }
-        for device in Device.objects.filter(location__isnull=False).select_related("article"):
-            places[device.location_id]["devices"].append(
-                {"id": device.pk, "number": device.inventory_number, "name": device.article.name,
-                 "category": device.article.category, "status": device.status}
-            )
-        amounts = {}
-        moves = Booking.objects.filter(device=None).order_by()
-        for field, sign in (("target", 1), ("source", -1)):
-            for place, article, name, quantity in moves.filter(**{f"{field}__isnull": False}).values_list(
-                field, "article", "article__name", "quantity"
-            ):
-                key = (place, article, name)
-                amounts[key] = amounts.get(key, 0) + sign * quantity
-        for (place, article, name), quantity in amounts.items():
-            if quantity:
-                places[place]["materials"].append({"id": article, "name": name, "quantity": quantity})
-
         recent = BookingViewSet.get_queryset(self)[:8]
         return Response({
             "counts": {status: counts.get(status, 0) for status in Device.Status.values},
@@ -270,6 +620,5 @@ class Overview(APIView):
                 {"id": d.pk, "number": d.inventory_number, "name": d.article.name, "until": d.warranty_until}
                 for d in warranty
             ],
-            "places": list(places.values()),
-            "recent": BookingSerializer(recent, many=True).data,
+            "recent": BookingSerializer(recent, many=True, context={"request": request, "warehouse": self.warehouse}).data,
         })
