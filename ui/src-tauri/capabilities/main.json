@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Die Oberfläche nutzt nur die eigenen Befehle, Ereignisse und die Zurück-Taste.",
+  "windows": ["main"],
+  "permissions": ["core:event:default", "core:app:allow-register-listener", "core:app:allow-remove-listener"]
+}

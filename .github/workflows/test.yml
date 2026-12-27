@@ -1,0 +1,38 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.14" }
+      - run: pip install -r requirements.txt
+      - run: python manage.py test
+        env: { DJANGO_DEBUG: "1" }
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nach Anleitung starten
+        run: |
+          sed -e "s/^DJANGO_SECRET_KEY=.*/DJANGO_SECRET_KEY=$(openssl rand -hex 32)/" \
+              -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 32)/" \
+              -e "s/^DJANGO_ALLOWED_HOSTS=.*/DJANGO_ALLOWED_HOSTS=localhost/" .env.example > .env
+          docker compose up -d --build
+          for i in $(seq 30); do curl -fs localhost:8000/health/ && break; sleep 2; done
+          curl -fs -H "X-Forwarded-Proto: https" localhost:8000/ | grep -q "/assets/"
+      - if: failure()
+        run: docker compose logs
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npm run build
+        working-directory: ui
+      - run: cargo test --lib
+        working-directory: ui/src-tauri

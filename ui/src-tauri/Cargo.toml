@@ -1,0 +1,37 @@
+[package]
+name = "lagerverwaltung"
+version = "1.2.0"
+description = "Lagerverwaltung für IT-Geräte und Verbrauchsmaterial"
+authors = ["Renoro"]
+edition = "2021"
+
+[lib]
+name = "lager"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# rustls statt der Systembibliothek, damit Windows und Android gleich arbeiten
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-opener = "2"
+
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "zip"] }
+tauri-plugin-window-state = "2"
+base64 = "0.22"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

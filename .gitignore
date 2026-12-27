@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+*.sqlite3
+staticfiles/
+ui/node_modules/
+ui/dist/
+ui/release/
+# Schlüssel für App-Updates, nie veröffentlichen
+ui/signing/
+*.keystore
+*.key
+keystore.properties
+ui/src-tauri/target/
