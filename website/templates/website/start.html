@@ -3,16 +3,16 @@
 {% block main %}
 <section class="hero">
   <div class="words">
-    <h1>Wissen, was da ist und wo es liegt</h1>
-    <p>Das Lagersystem für die Firma und für Zuhause. Du bedienst es am Windows-PC und am Handy, beide zeigen denselben Stand.</p>
-    <p class="actions"><a class="button primary" href="/registrieren/">Kostenlos registrieren</a><a class="button" href="#apps">Apps laden</a></p>
+    <h1>Vom Server bis zum Klebeband weißt du, wo es liegt</h1>
+    <p>Ein Lagersystem für die Firma und für Zuhause. Am Windows-PC und am Handy siehst du denselben Stand.</p>
+    <p class="actions">{% if registration %}<a class="button primary" href="/registrieren/">Kostenlos registrieren</a><a class="button" href="#apps">Apps laden</a>{% else %}<a class="button primary" href="{{ releases }}/Lagerverwaltung-Setup.exe">Für Windows laden</a><a class="button" href="{{ releases }}/Lagerverwaltung.apk">Für Android laden</a>{% endif %}</p>
   </div>
   <div class="floor"><img src="{% static 'website/firma.webp' %}" width="1800" height="1138" alt="Die Windows-App zeigt drei Regale mit Laptops, Servern und Kartons in ihren Fächern"></div>
 </section>
 
 <section class="two">
   <article>
-    <h2>Firma</h2>
+    <h2><span class="tape">Firma</span></h2>
     <p>Standorte, Räume, Regale und Fächer, so tief verzweigt wie dein Lager. Jedes Gerät hat eine Inventarnummer und ein Etikett mit QR-Code.</p>
     <ul>
       <li>Ausgeben an Mitarbeiter, Kunden und Projekte</li>
@@ -22,7 +22,7 @@
     </ul>
   </article>
   <article>
-    <h2>Zuhause</h2>
+    <h2><span class="tape blue">Zuhause</span></h2>
     <p>Du trägst ein, was du hast, und bist fertig. Räume und Kisten sind möglich, aber kein Muss.</p>
     <ul>
       <li>Ding für Ding fotografieren, Namen am Ende tippen</li>
@@ -46,8 +46,8 @@
 
 <section class="apps" id="apps">
   <h2>Apps laden</h2>
-  <p>Beide Apps suchen bei jedem Start nach einer neuen Version.</p>
-  <p class="actions"><a class="button primary" href="{{ releases }}/Lagerverwaltung-Setup.exe">Für Windows</a><a class="button primary" href="{{ releases }}/Lagerverwaltung.apk">Für Android</a></p>
+  <p>Beide Apps suchen bei jedem Start nach einer neuen Version.{% if not registration %} Neue Konten auf unserem Server gibt es zurzeit nicht. Mit einem <a href="/doku/#server">eigenen Server</a> kannst du trotzdem loslegen.{% endif %}</p>
+  <p class="actions"><a class="button solid" href="{{ releases }}/Lagerverwaltung-Setup.exe">Für Windows</a><a class="button solid" href="{{ releases }}/Lagerverwaltung.apk">Für Android</a></p>
   <p class="quiet">Windows warnt beim ersten Start, weil das Programm kein gekauftes Zertifikat hat. Android fragt, ob du Apps aus dem Browser installieren möchtest.</p>
 </section>
 {% endblock %}

@@ -16,34 +16,39 @@ a { color: inherit; text-underline-offset: 3px; }
 img { display: block; max-width: 100%; height: auto; }
 small { display: block; font-size: 15px; line-height: 20px; color: var(--second); }
 :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
-.top, footer, main > section { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 32px; }
+.top, footer > div, main > section { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 32px; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 80px; }
 .brand { display: flex; align-items: center; gap: 12px; font: 600 24px/32px 'Barlow Condensed', sans-serif; text-decoration: none; }
 nav { display: flex; align-items: center; gap: 24px; }
 nav a { text-decoration: none; } nav a:hover, footer a:hover { text-decoration: underline; }
 nav a[aria-current] { font-weight: 600; }
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px; font: 600 18px/24px Barlow, sans-serif; color: inherit; background: none; border: 1px solid currentColor; border-radius: 6px; text-decoration: none; cursor: pointer; transition: background-color 140ms ease-out; }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px; font: 600 18px/24px Barlow, sans-serif; color: inherit; background: none; border: 1px solid currentColor; border-radius: 8px; text-decoration: none; cursor: pointer; transition: background-color 140ms ease-out; }
 nav .button { min-height: 40px; padding: 4px 16px; }
 .button:hover { background: #8080802e; text-decoration: none; }
 .primary { color: var(--on-yellow); background: var(--yellow); border-color: transparent; }
 .primary:hover { background: #f0be00; }
+.solid { color: #ffffff; background: var(--dark); border-color: transparent; } .solid:hover { background: #33383d; }
+/* Klebeband wie in der App: Gelb markiert die Firma, Blau das Zuhause */
+.tape { display: inline-block; padding: 0 16px; color: var(--on-yellow); background: var(--yellow); clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 25%, 100% 50%, calc(100% - 4px) 75%, 100% 100%, 0 100%, 4px 75%, 0 50%, 4px 25%); }
+.tape.blue { color: #ffffff; background: #1c63b7; }
 .button:disabled { opacity: 0.5; cursor: default; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .quiet { color: var(--second); font-size: 16px; line-height: 24px; }
 .bad, [data-error] { color: var(--bad); }
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-top: 32px; padding-bottom: 40px; margin-top: 96px; border-top: 1px solid var(--line); color: var(--second); }
+footer { margin-top: 96px; padding: 32px 0 40px; border-top: 1px solid var(--line); color: var(--second); }
+footer > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
 
 /* Startseite: der Text hängt im Dunkeln, die App steht auf dem Boden mit der gelben Markierung */
 .start { background: linear-gradient(var(--dark) 0, var(--dark) 80px, transparent 80px); }
 .start .top { color: var(--dark-text); }
 .start .top :focus-visible, .hero :focus-visible { outline-color: var(--yellow); }
 main > .hero { max-width: none; padding: 0; color: var(--dark-text); background: var(--dark); overflow: hidden; }
-.hero .words { max-width: 1240px; margin: 0 auto; padding: 64px 32px 56px; }
-.hero h1 { max-width: 13ch; font-size: clamp(48px, 7vw, 88px); line-height: 1; margin-bottom: 24px; }
+.hero .words { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px 48px; max-width: 1240px; margin: 0 auto; padding: 72px 32px 56px; }
+.hero h1 { grid-column: 1 / -1; max-width: 34ch; font-size: clamp(44px, 6.4vw, 80px); line-height: 1; letter-spacing: -0.01em; text-wrap: balance; }
 .hero p { max-width: 52ch; color: var(--dark-second); font-size: 20px; line-height: 30px; }
-.hero .actions { margin-top: 32px; color: var(--dark-text); }
+.hero .actions { color: var(--dark-text); }
 .floor { position: relative; padding: 0 32px; background: linear-gradient(transparent 62%, var(--yellow) 62%, var(--yellow) calc(62% + 12px), #3a3f44 calc(62% + 12px)); }
-.floor img { width: 100%; max-width: 1176px; margin: 0 auto; border-radius: 10px 10px 0 0; }
+.floor img { width: 100%; max-width: 1176px; margin: 0 auto; border-radius: 12px 12px 0 0; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; margin-top: 96px !important; }
 .two h2 { font-size: 40px; line-height: 44px; margin-bottom: 12px; }
 .two ul { margin: 20px 0 0; list-style: none; }
@@ -70,7 +75,7 @@ main > .licences { gap: 24px; margin: 40px auto !important; }
 main > .card { max-width: 520px; padding: 40px; background: var(--card); border-radius: 12px; }
 .card h1 { font-size: 40px; line-height: 44px; margin-bottom: 16px; } .card img { margin-bottom: 24px; } .card h2 { font-size: 24px; line-height: 28px; margin: 32px 0 8px; } .card .actions { margin-top: 20px; }
 label { display: block; margin-bottom: 20px; font-weight: 600; } label small { font-weight: 400; margin-top: 4px; }
-input { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px 12px; font: 400 18px/28px Barlow, sans-serif; color: inherit; background: var(--card); border: 1px solid var(--field); border-radius: 6px; }
+input { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px 12px; font: 400 18px/28px Barlow, sans-serif; color: inherit; background: var(--card); border: 1px solid var(--field); border-radius: 8px; }
 .check { display: flex; gap: 12px; font-weight: 400; } .check input { width: 20px; min-height: 20px; margin: 4px 0 0; flex: none; }
 form .button { width: 100%; margin-top: 20px; }
 .code { margin: 16px 0; padding: 16px; font: 600 28px/36px 'Barlow Condensed', sans-serif; letter-spacing: 0.06em; background: var(--bg); border-radius: 8px; overflow-wrap: anywhere; user-select: all; }
@@ -80,8 +85,8 @@ form .button { width: 100%; margin-top: 20px; }
   body { font-size: 17px; line-height: 26px; }
   .top { flex-wrap: wrap; gap: 8px 24px; padding: 12px 16px; } .top nav { width: 100%; gap: 20px; } .top nav .button { margin-left: auto; }
   .start { background: var(--bg); } .start .top { background: var(--dark); }
-  footer, main > section { padding-left: 16px; padding-right: 16px; }
-  .hero .words { padding: 40px 16px; } .floor { padding: 0 16px; }
+  footer > div, main > section { padding-left: 16px; padding-right: 16px; }
+  .hero .words { grid-template-columns: minmax(0, 1fr); padding: 40px 16px; } .floor { padding: 0 16px; }
   .floor img { width: 170%; max-width: none; }
   .two, .phone { grid-template-columns: 1fr; gap: 48px; margin-top: 64px !important; } .phone img { max-width: 260px; margin: 0 auto; }
   .apps { margin-top: 64px !important; } footer { margin-top: 64px; }

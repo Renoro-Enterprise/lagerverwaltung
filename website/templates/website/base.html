@@ -6,6 +6,8 @@
 <title>{% block title %}Renoro Lagerungssystem{% endblock %}</title>
 <meta name="description" content="{% block description %}Lagersystem für Firma und Zuhause, mit Apps für Windows und Android. Privat kostenlos.{% endblock %}">
 <link rel="icon" href="{% static 'website/icon.svg' %}" type="image/svg+xml">
+<link rel="preload" href="{% static 'website/fonts/barlow-latin-400-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{% static 'website/fonts/barlow-condensed-latin-600-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{% static 'website/site.css' %}">
 </head>
 <body class="{% block body %}{% endblock %}">
@@ -14,13 +16,13 @@
   <nav aria-label="Hauptmenü">
     <a href="/doku/"{% if page == 'doku' %} aria-current="page"{% endif %}>Doku</a>
     <a href="/lizenzen/"{% if page == 'lizenzen' %} aria-current="page"{% endif %}>Lizenzen</a>
-    <a href="/registrieren/" class="button">Kostenlos registrieren</a>
+    {% if registration %}<a href="/registrieren/" class="button">Registrieren</a>{% else %}<a href="/#apps" class="button">Apps laden</a>{% endif %}
   </nav>
 </header>
 <main>{% block main %}{% endblock %}</main>
-<footer>
+<footer><div>
   <p>Renoro Lagerungssystem</p>
   <nav aria-label="Rechtliches"><a href="https://github.com/Renoro-Enterprise/lagerverwaltung">Quellcode</a><a href="/impressum/">Impressum</a><a href="/datenschutz/">Datenschutz</a></nav>
-</footer>
+</div></footer>
 </body>
 </html>

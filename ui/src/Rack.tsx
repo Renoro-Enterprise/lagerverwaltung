@@ -34,6 +34,11 @@ function Thing({ category, name, broken }: { category: string; name: string; bro
   )
 }
 
+/** Ersatz für ein fehlendes Foto. */
+export const Drawing = ({ category, name, quantity }: { category: string; name: string; quantity?: number }) => (
+  <span className="photo none drawing">{quantity === undefined ? <Thing category={category} name={name} /> : <Carton quantity={quantity} />}</span>
+)
+
 const Carton = ({ quantity }: { quantity: number }) => (
   <svg width="52" height="41" viewBox="0 0 52 41" className="thing" aria-hidden>
     <rect className="carton" width="52" height="40" rx="1" /><path className="strip" d="M0 9h52v5H0z" />
@@ -106,6 +111,20 @@ function Board({ place, link }: { place: TreePlace; link: boolean }) {
   return link
     ? <Link href={`/orte/${place.id}`} className="board" aria-label={`${place.label}: ${summary(place)}`}>{inner}</Link>
     : <div className="board">{inner}</div>
+}
+
+/** Ein Blick in einen Raum ohne Fotos: was darin liegt, auf dem Boden aufgereiht. */
+export function Floor({ place }: { place: TreePlace }) {
+  // Erst von jeder Art eins, dann der Rest, sonst stehen da nur Kartons.
+  const all = contents(place, true)
+  const first = all.filter((c, i) => all.findIndex((o) => o.width === c.width) === i).sort((a, b) => b.width - a.width).filter((c) => c.width < 80)
+  const { piles, more } = fill([...first, ...all.filter((c) => !first.includes(c))], 228)
+  return (
+    <span className="things" aria-hidden>
+      {piles.map((pile) => <span key={pile[0].key} className="pile">{pile.map((c) => <span key={c.key}>{c.draw}</span>)}</span>)}
+      {more > 0 && <span className="more">+{more}</span>}
+    </span>
+  )
 }
 
 /** Ein Regal, gezeichnet mit einem Boden je Fach. */

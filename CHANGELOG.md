@@ -1,5 +1,11 @@
 # Änderungen
 
+## 2.0.1
+- Ruhigere Listen: Nur noch das Wichtigste ist farbig markiert
+- Räume zeigen in der Übersicht, was darin liegt, auch ohne Fotos
+- Aufgeräumte Abstände, Linien und Überschriften
+- Website mit neuer Startseite. Ist die Registrierung geschlossen, führen die Knöpfe direkt zu den Apps
+
 ## 2.0.0
 - Neues Design mit Fotos, für Handy und PC
 - Zwei Modi: Firma mit Standorten, Räumen, Regalen und Fächern, Zuhause mit einfachen Orten oder ganz ohne

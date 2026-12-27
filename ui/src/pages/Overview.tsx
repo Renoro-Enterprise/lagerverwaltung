@@ -23,7 +23,7 @@ export function Overview() {
   const start = roots.length === 1 && tree.some((p) => p.parent === roots[0].id) ? roots[0] : null
   return (
     <>
-      <Head title={warehouse.name} />
+      <Head title="Übersicht" />
       <ul className="counts">
         {(Object.keys(STATUS) as Status[]).map((status) => (
           <li key={status}><Link href={`/geraete?status=${status}`}><b>{counts[status]}</b> <span>{STATUS[status]}</span></Link></li>

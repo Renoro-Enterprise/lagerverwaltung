@@ -24,7 +24,7 @@ export function Gallery({ owner }: { owner: string }) {
   return (
     <div className="gallery">
       {[...data].reverse().map((id) => <button key={id} className="shot" onClick={() => setOpen(id)} aria-label="Foto vergrößern"><Photo id={id} /></button>)}
-      {canEdit && <button className="shot add" disabled={busy} onClick={() => input.current!.click()}><Icon of={Camera} />{busy ? 'Lädt' : 'Foto'}</button>}
+      {canEdit && <button className={data.length ? 'shot add' : 'first'} disabled={busy} onClick={() => input.current!.click()}><Icon of={Camera} />{busy ? 'Lädt' : 'Foto hinzufügen'}</button>}
       <input ref={input} type="file" accept="image/*" multiple hidden onChange={add} />
       {open !== null && (
         <Dialog title="Foto" wide onClose={() => setOpen(null)}>

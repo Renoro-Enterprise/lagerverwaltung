@@ -80,7 +80,7 @@ export function Items({ lent }: { lent?: boolean }) {
   const nothing = data && !data.count && !q && !category
   return (
     <>
-      <Head title={lent ? 'Verliehen' : warehouse.name}>
+      <Head title={lent ? 'Verliehen' : 'Alles'}>
         {warehouse.canEdit && !lent && <>
           <button onClick={() => setSearch({ neu: '1' }, { replace: true })}><Icon of={Plus} />Eintippen</button>
           <Link href="/aufnehmen" className="button primary"><Icon of={Camera} />Fotografieren</Link>
@@ -123,7 +123,7 @@ export function ItemPage({ item }: { item: Article }) {
   const facts = [['Kategorie', item.category], ...warehouse.custom_fields.map((f) => [f.label, item.extra[f.key]])].filter(([, value]) => value)
   return (
     <>
-      <Head back={['/', warehouse.name]} title={item.name}>
+      <Head back={['/', 'Alles']} title={item.name}>
         {warehouse.canEdit && <button onClick={() => setDialog('edit')}><Icon of={Pencil} />Bearbeiten</button>}
         {warehouse.canEdit && warehouse.use_recipients && item.stock > 0 && <button className="primary" onClick={() => setDialog('lend')}>Verleihen</button>}
       </Head>

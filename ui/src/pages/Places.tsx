@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'wouter'
 import { api, changed, Page, PLACE, Place, PlaceKind, query, Recipient, RECIPIENT, STATUS, TreePlace, useApi } from '../api'
 import { useWarehouse } from '../prefs'
-import { natural, Rack, summary } from '../Rack'
+import { Drawing, Floor, natural, Rack, summary } from '../Rack'
 import { Choice, Dialog, Field, Form, Head, Icon, Note, Photo, PlacePick, SearchBox, Tabs, Tape, toast } from '../ui'
 import { DeviceTable } from './Devices'
 import { BookingList } from './History'
@@ -78,7 +78,7 @@ export function Inside({ parent, tree }: { parent: number | null; tree: TreePlac
           const photos = [...all.materials, ...all.devices].flatMap((t) => (t.photo ? [t.photo] : [])).slice(0, 4)
           return (
             <li key={p.id}><Link href={`/orte/${p.id}`}>
-              <span className={`mosaic n${photos.length}`}>{photos.length ? photos.map((id, i) => <Photo key={i} id={id} />) : <Icon of={SIGN[p.kind]} />}</span>
+              <span className={`mosaic n${photos.length}`}>{photos.length ? photos.map((id, i) => <Photo key={i} id={id} />) : all.devices.length || all.materials.length ? <Floor place={all} /> : <Icon of={SIGN[p.kind]} />}</span>
               <span className="what"><Tape>{p.name}</Tape><span className="muted">{summary(all)}</span></span>
             </Link></li>
           )
@@ -141,9 +141,9 @@ export function PlacePage({ id }: { id: string }) {
       {!empty && <section>
         {tree.some((p) => p.parent === place.id) && <h2>Direkt hier</h2>}
         <ul className="cards">
-          {place.devices.map((d) => <li key={`d${d.id}`}><Link href={`/geraete/${d.id}`}><Picture id={d.photo} />
+          {place.devices.map((d) => <li key={`d${d.id}`}><Link href={`/geraete/${d.id}`}>{d.photo ? <Picture id={d.photo} /> : <Drawing {...d} />}
             <span className="what"><Tape>{d.number}</Tape><b>{d.name}</b>{d.status !== 'in_stock' && <span className="out">{STATUS[d.status]}</span>}</span></Link></li>)}
-          {place.materials.map((m) => <li key={`m${m.id}`}><Link href={`/artikel/${m.id}`}><Picture id={m.photo} />
+          {place.materials.map((m) => <li key={`m${m.id}`}><Link href={`/artikel/${m.id}`}>{m.photo ? <Picture id={m.photo} /> : <Drawing {...m} />}
             <span className="what"><b>{m.name}</b><span className="muted">{m.quantity} Stück</span></span></Link></li>)}
         </ul>
       </section>}

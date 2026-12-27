@@ -99,11 +99,15 @@ function Register({ server, setServerText, onDone, back }: Props) {
   const [password, setPassword] = useState('')
   const [isPrivate, setPrivate] = useState(false)
   const [code, setCode] = useState('')
+  // Vor dem Ausfüllen sagen, wenn der eingestellte Server keine neuen Konten annimmt.
+  const [closed, setClosed] = useState(false)
+  useEffect(() => { api('GET', '/info/').then((i) => setClosed(!i.registration), () => {}) }, [])
   const signIn = async () => onDone((await api('POST', '/auth/login/', { username, password, name: deviceName })).user)
   if (code) return <><h1>Dein Wiederherstellungscode</h1><RecoveryNote code={code} onDone={signIn} /></>
   return (
     <>
       <h1>Kostenloses Konto</h1>
+      {closed && <p>Dieser Server nimmt gerade keine neuen Konten an. Hast du einen anderen, trag ihn unter „Eigener Server“ ein.</p>}
       <Form action="Konto anlegen" onSubmit={async () => {
         await applyServer(server)
         const reply = await api('POST', '/auth/register/', { username, password, private: isPrivate })

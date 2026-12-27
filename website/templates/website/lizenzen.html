@@ -4,7 +4,7 @@
 <section class="intro"><h1>Lizenzen</h1><p>Privat ist alles kostenlos, mit beiden Modi und ohne Werbung. Firmen brauchen eine Lizenz.</p></section>
 <section class="two licences">
   <article>
-    <h2>Privat</h2>
+    <h2><span class="tape blue">Privat</span></h2>
     <p class="price">Kostenlos</p>
     <ul>
       <li>Beide Modi, Firma und Zuhause</li>
@@ -12,10 +12,10 @@
       <li>Bis zu {{ limits.warehouses }} eigene Lager mit je {{ limits.photos }} Fotos</li>
       <li>Auf unserem Server oder deinem eigenen</li>
     </ul>
-    <p><a class="button primary" href="/registrieren/">Kostenlos registrieren</a></p>
+    <p>{% if registration %}<a class="button primary" href="/registrieren/">Kostenlos registrieren</a>{% else %}<a class="button primary" href="/#apps">Apps laden</a>{% endif %}</p>
   </article>
   <article>
-    <h2>Firma</h2>
+    <h2><span class="tape">Firma</span></h2>
     <p class="price">Noch nicht erhältlich</p>
     <ul>
       <li>Für Unternehmen und Selbstständige</li>

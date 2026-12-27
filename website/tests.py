@@ -18,6 +18,9 @@ class WebsiteTests(TestCase):
     @override_settings(WEBSITE=True, REGISTRATION_OPEN=False)
     def test_closed_registration_shows_no_form(self):
         self.assertNotContains(self.client.get("/registrieren/"), 'id="register"')
+        # Kein Knopf darf in die Sackgasse führen.
+        for page in ("/", "/lizenzen/"):
+            self.assertNotContains(self.client.get(page), 'href="/registrieren/"')
 
     def test_own_server_shows_only_that_it_runs(self):
         self.assertContains(self.client.get("/"), "Dieser Lagerserver läuft")
