@@ -23,7 +23,7 @@
 <main>{% block main %}{% endblock %}</main>
 <footer><div>
   <p>Renoro Lagerungssystem</p>
-  <nav aria-label="Rechtliches"><a href="https://github.com/Renoro-Enterprise/lagerverwaltung">Quellcode</a><a href="/impressum/">Impressum</a><a href="/datenschutz/">Datenschutz</a></nav>
+  <nav aria-label="Rechtliches"><a href="https://github.com/Renoro-Enterprise/lagerverwaltung">Quellcode</a>{% if registration %}<a href="/impressum/">Impressum</a><a href="/datenschutz/">Datenschutz</a>{% endif %}</nav>
 </div></footer>
 </body>
 </html>

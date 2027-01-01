@@ -1,6 +1,6 @@
 from django.test import TestCase, override_settings
 
-from .views import PAGES, changelog
+from .views import LEGAL_PAGES, PAGES, changelog
 
 
 class WebsiteTests(TestCase):
@@ -21,6 +21,9 @@ class WebsiteTests(TestCase):
         # Kein Knopf darf in die Sackgasse führen.
         for page in ("/", "/lizenzen/"):
             self.assertNotContains(self.client.get(page), 'href="/registrieren/"')
+        for name in LEGAL_PAGES:
+            self.assertEqual(self.client.get(f"/{name}/").status_code, 404)
+            self.assertNotContains(self.client.get("/"), f'href="/{name}/"')
 
     @override_settings(WEBSITE=True)
     def test_changelog_has_every_version(self):

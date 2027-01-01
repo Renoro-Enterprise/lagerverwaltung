@@ -7,6 +7,7 @@ from django.shortcuts import render
 
 RELEASES = "https://github.com/Renoro-Enterprise/lagerverwaltung/releases/latest/download"
 PAGES = {"", "doku", "lizenzen", "registrieren", "impressum", "datenschutz", "changelog"}
+LEGAL_PAGES = {"impressum", "datenschutz"}
 
 
 @cache
@@ -38,6 +39,9 @@ def page(request, name=""):
     if not settings.WEBSITE and name == "":
         return render(request, "website/server.html", context)
     if not settings.WEBSITE or name not in PAGES:
+        raise Http404
+    # Impressum und Datenschutz gibt es auf Wunsch der Betreiber nur, solange sich jemand registrieren kann.
+    if name in LEGAL_PAGES and not settings.REGISTRATION_OPEN:
         raise Http404
     return render(request, f"website/{name or 'start'}.html", context)
 
