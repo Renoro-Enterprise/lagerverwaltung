@@ -77,7 +77,10 @@ Tests: `python manage.py test` mit gesetztem `DJANGO_DEBUG`, in `ui/src-tauri` `
 Nur für Betreuer dieses Repositorys. Für Android braucht es SDK, NDK und JDK 21 (`ANDROID_HOME`, `NDK_HOME`, `JAVA_HOME`).
 
 1. `version` in `ui/package.json` und `ui/src-tauri/Cargo.toml` erhöhen, `CHANGELOG.md` ergänzen (Abschnitte Hinzugefügt, Geändert, Entfernt; die Website zeigt die Datei), committen und pushen
-2. In `ui`: `npm run build`, dann `npm run release`
+2. Auf einen Branch `release/x.y.z` pushen: GitHub baut und signiert beide Apps zum Testen
+3. In `main` mergen und dort unter Actions „Veröffentlichen“ starten
+
+Von Hand geht es auch, in `ui`: `npm run build`, dann `npm run release`.
 
 **Mitteilung ohne Update:** `node build/release.cjs notice "Titel" "Text"` zeigt sie in allen geöffneten Apps innerhalb von etwa 10 Sekunden, im Hintergrund nach 30, an der Glocke. `node build/release.cjs withdraw` nimmt die letzte zurück.
 
