@@ -12,11 +12,12 @@ export const Tape = ({ children, big }: { children: ReactNode; big?: boolean }) 
 
 export const State = ({ of }: { of: Status }) => <span className={`state ${of}`}>{STATUS[of]}</span>
 
-export function Head({ title, children, back }: { title: ReactNode; children?: ReactNode; back?: [string, string] }) {
+export function Head({ title, children, back, chain }: { title: ReactNode; children?: ReactNode; back?: [string, string]; chain?: ReactNode }) {
   return (
     <div className="head">
       <div>
         {back && <Link href={back[0]} className="back">{back[1]}</Link>}
+        {chain}
         <h1>{title}</h1>
       </div>
       {children && <div className="actions">{children}</div>}

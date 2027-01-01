@@ -1,7 +1,7 @@
 import { Link } from 'wouter'
 import { Booking, day, Status, STATUS, useApi } from '../api'
 import { useWarehouse } from '../prefs'
-import { Head, Note, Tape } from '../ui'
+import { Head, Note, State, Tape } from '../ui'
 import { Bookings } from './History'
 import { Inside, useTree } from './Places'
 
@@ -26,7 +26,7 @@ export function Overview() {
       <Head title="Übersicht" />
       <ul className="counts">
         {(Object.keys(STATUS) as Status[]).map((status) => (
-          <li key={status}><Link href={`/geraete?status=${status}`}><b>{counts[status]}</b> <span>{STATUS[status]}</span></Link></li>
+          <li key={status}><Link href={`/geraete?status=${status}`}><b>{counts[status]}</b> <State of={status} /></Link></li>
         ))}
       </ul>
       <section aria-label="Orte">

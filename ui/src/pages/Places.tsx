@@ -7,7 +7,6 @@ import { Drawing, Floor, natural, Rack, summary } from '../Rack'
 import { Choice, Dialog, Field, Form, Head, Icon, Note, Photo, PlacePick, SearchBox, Tabs, Tape, toast } from '../ui'
 import { DeviceTable } from './Devices'
 import { BookingList } from './History'
-import { Picture } from './Items'
 
 const SIGN: Record<PlaceKind, LucideIcon> = { site: Site, room: DoorOpen, shelf: Rows3, compartment: Rows3, box: Box, none: MapPin }
 /** Was man an einem Ort am ehesten als Nächstes anlegt. */
@@ -129,8 +128,7 @@ export function PlacePage({ id }: { id: string }) {
   const empty = !place.devices.length && !place.materials.length
   return (
     <>
-      <nav className="chain" aria-label="Weg"><Link href="/orte">Orte</Link>{chain.map((p) => <Link key={p.id} href={`/orte/${p.id}`}>{p.name}</Link>)}</nav>
-      <Head title={spoken(place)}>
+      <Head title={spoken(place)} chain={<nav className="chain" aria-label="Weg"><Link href="/orte">Orte</Link>{chain.map((p) => <Link key={p.id} href={`/orte/${p.id}`}>{p.name}</Link>)}</nav>}>
         {canEdit && place.kind !== 'none' && <>
           <button onClick={() => setDialog('edit')}><Icon of={Pencil} />Bearbeiten</button>
           <button onClick={() => setDialog('add')}><Icon of={Plus} />Ort darin</button>
@@ -141,9 +139,9 @@ export function PlacePage({ id }: { id: string }) {
       {!empty && <section>
         {tree.some((p) => p.parent === place.id) && <h2>Direkt hier</h2>}
         <ul className="cards">
-          {place.devices.map((d) => <li key={`d${d.id}`}><Link href={`/geraete/${d.id}`}>{d.photo ? <Picture id={d.photo} /> : <Drawing {...d} />}
+          {place.devices.map((d) => <li key={`d${d.id}`}><Link href={`/geraete/${d.id}`}>{d.photo ? <Photo id={d.photo} /> : <Drawing {...d} />}
             <span className="what"><Tape>{d.number}</Tape><b>{d.name}</b>{d.status !== 'in_stock' && <span className="out">{STATUS[d.status]}</span>}</span></Link></li>)}
-          {place.materials.map((m) => <li key={`m${m.id}`}><Link href={`/artikel/${m.id}`}>{m.photo ? <Picture id={m.photo} /> : <Drawing {...m} />}
+          {place.materials.map((m) => <li key={`m${m.id}`}><Link href={`/artikel/${m.id}`}>{m.photo ? <Photo id={m.photo} /> : <Drawing {...m} />}
             <span className="what"><b>{m.name}</b><span className="muted">{m.quantity} Stück</span></span></Link></li>)}
         </ul>
       </section>}

@@ -1,4 +1,4 @@
-import { Camera, LayoutGrid, Minus, Package, Pencil, Plus, Rows3, Trash2 } from 'lucide-react'
+import { Camera, LayoutGrid, Minus, Pencil, Plus, Rows3, Trash2 } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'wouter'
 import { api, Article, changed, Page, query, useApi } from '../api'
@@ -6,6 +6,7 @@ import { LendDialog } from '../booking'
 import { Gallery } from '../Gallery'
 import { setPrefs, usePrefs, useWarehouse } from '../prefs'
 import { Choice, Dialog, ExtraFields, Field, filled, Form, Head, Icon, Note, Photo, PlacePick, SearchBox, SpecFields, SpecList, Tape, toast } from '../ui'
+import { Drawing } from '../Rack'
 import { BookingList } from './History'
 
 /** Zuhause: ein Eintrag ist ein Ding mit Foto, Anzahl und vielleicht einem Ort. */
@@ -47,10 +48,6 @@ export function ItemForm({ item, onClose }: { item?: Article; onClose(): void })
   )
 }
 
-export function Picture({ id }: { id: number | null }) {
-  return id ? <Photo id={id} /> : <span className="photo none"><Package size={32} strokeWidth={1.25} aria-hidden /></span>
-}
-
 export function ItemCards({ items, places }: { items: Article[]; places: boolean }) {
   const { view } = usePrefs()
   const lent = (a: Article) => a.lent.map((l) => l.name).join(', ')
@@ -58,7 +55,7 @@ export function ItemCards({ items, places }: { items: Article[]; places: boolean
     <ul className={view === 'cards' ? 'cards' : 'rows'}>
       {items.map((a) => (
         <li key={a.id}><Link href={`/artikel/${a.id}`}>
-          <Picture id={a.photo} />
+          {a.photo ? <Photo id={a.photo} /> : <Drawing category={a.category} name={a.name} quantity={a.stock} />}
           <span className="what"><b>{a.name}</b>
             <span className="muted">{a.stock} Stück{places && a.places[0] && ` · ${a.places.map((p) => p.label).join(', ')}`}</span>
             {a.lent.length > 0 && <span className="out">verliehen an {lent(a)}</span>}

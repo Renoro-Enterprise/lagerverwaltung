@@ -2,6 +2,14 @@
 
 Jede Version hat bis zu drei Abschnitte: Hinzugefügt, Geändert, Entfernt. Die Website zeigt diese Datei unter /changelog/.
 
+## 2.3.1
+
+### Geändert
+- Übersicht: Räume ohne Fotos brauchen weniger Platz, die Zahlen oben tragen dieselben Statusfarben wie die Listen
+- Zuhause steht statt eines fehlenden Fotos ein Karton mit der Anzahl
+- Knöpfe oben auf jeder Seite stehen in einer Linie mit der Glocke
+- Ruhigere Auswahlfelder und Kästchen, klarer Rand um Fenster, mehr Abstand in den Einstellungen
+
 ## 2.3.0
 
 ### Hinzugefügt
